@@ -38,6 +38,11 @@ export function buildModelsYml(model: ModelLike): string {
   // matches how OpenAI-family endpoints receive bearer tokens.
   const apiKeyEnv = model.providerName === "anthropic" ? "ANTHROPIC_API_KEY" : "OPENAI_API_KEY";
   const lines: string[] = [
+    // Only the kagent provider exists here. Disabling omp's built-in openai
+    // provider keeps its startup model-discovery probe (api.openai.com/v1/
+    // models, 401 through the egress proxy) off the per-session critical path.
+    `disabledProviders:`,
+    `  - openai`,
     `providers:`,
     `  ${providerId}:`,
     `    baseUrl: ${ymlQuote(baseUrl)}`,
