@@ -49,6 +49,7 @@ export class OmpRunner {
   private sessionListener: ((event: RunnerEvent) => void) | null = null;
   private starting: Promise<void> | null = null;
   private disposed = false;
+  private firstFrameSeen = false;
 
   constructor(private opts: { agentDir: string; env?: Record<string, string>; cwd?: string }) {}
 
@@ -140,6 +141,10 @@ export class OmpRunner {
 
   private handleLine(line: string): void {
     if (!line.trim()) return;
+    if (!this.firstFrameSeen) {
+      this.firstFrameSeen = true;
+      console.log(`[omp] first stdout frame: ${line.slice(0, 200)}`);
+    }
     let frame: any;
     try {
       frame = JSON.parse(line);
