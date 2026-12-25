@@ -189,7 +189,7 @@ function renameSyncSafe(from: string, to: string): void {
   } catch {}
 }
 
-function fetchBundle(descriptor: BootstrapDescriptor): Promise<BootstrapBundle> {
+function fetchBundleOnce(descriptor: BootstrapDescriptor): Promise<BootstrapBundle> {
   return new Promise((resolve, reject) => {
     const def = loadBootstrapProto() as any;
     const kagent = def.kagent?.runtime?.v1;
@@ -221,6 +221,26 @@ function fetchBundle(descriptor: BootstrapDescriptor): Promise<BootstrapBundle> 
       },
     );
   });
+}
+
+/**
+ * Fetch with retries: the gVisor sandbox network and the egress gateway can
+ * take a moment to come up, and transient DNS/connection failures are common
+ * on the first attempt after actor start.
+ */
+async function fetchBundle(descriptor: BootstrapDescriptor, attempts = 10): Promise<BootstrapBundle> {
+  let lastErr: unknown;
+  for (let i = 1; i <= attempts; i++) {
+    try {
+      return await fetchBundleOnce(descriptor);
+    } catch (err) {
+      lastErr = err;
+      const code = (err as any)?.code;
+      log(`fetch attempt ${i}/${attempts} failed: code=${code} ${String((err as any)?.message).slice(0, 120)}`);
+      if (i < attempts) await new Promise(r => setTimeout(r, Math.min(1000 * 2 ** (i - 1), 8000)));
+    }
+  }
+  throw lastErr;
 }
 
 function log(msg: string): void {
