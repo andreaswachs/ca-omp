@@ -50,6 +50,7 @@ export class OmpRunner {
   private starting: Promise<void> | null = null;
   private disposed = false;
   private firstFrameSeen = false;
+  private turnDiagnostics = process.env.OMP_DIAGNOSTICS === "1";
 
   constructor(private opts: { agentDir: string; env?: Record<string, string>; cwd?: string; model?: string }) {}
 
@@ -148,6 +149,9 @@ export class OmpRunner {
       this.firstFrameSeen = true;
       console.log(`[omp] first stdout frame: ${line.slice(0, 200)}`);
     }
+    if (this.turnDiagnostics) {
+      console.log(`[omp] frame: ${line.slice(0, 300)}`);
+    }
     let frame: any;
     try {
       frame = JSON.parse(line);
@@ -176,12 +180,10 @@ export class OmpRunner {
       return;
     }
     if (frame.type === "prompt_result") {
-      // The prompt completion frame carries the final outcome.
-      const waiter = this.pending.get(frame.id);
-      if (waiter) {
-        // Do not resolve here; the agent_end listener completes the turn.
-      }
-      this.eventListener?.({ type: "prompt_result", ...frame });
+      // The prompt completion frame carries the final outcome. agent_end (which
+      // carries the messages) precedes it within the same stretch, so the
+      // answer is already captured when this arrives.
+      this.sessionListener?.({ type: "prompt_result", ...frame });
       return;
     }
     if (frame.type === "agent_event" || isAgentEvent(frame)) {
@@ -300,13 +302,11 @@ export class OmpRunner {
 
     const onSessionEvent = (event: RunnerEvent) => {
       if (settled) return;
-      if (event.type === "session_settled" || event.type === "prompt_result") {
-        // prompt_result arrives just before session_settled; agent_end may
-        // still follow within the same stretch (yielded runs). Give agent_end
-        // a short window before settling.
-        if (event.type === "session_settled") {
-          finish();
-        }
+      // prompt_result is the authoritative completion signal: it is written
+      // after the response for the prompt's id, and agent_end (which carries
+      // the messages) precedes it within the same stretch.
+      if (event.type === "prompt_result") {
+        finish();
       }
     };
 
@@ -324,7 +324,7 @@ export class OmpRunner {
     this.sessionListener = onSessionEvent;
 
     // Prompt completes via prompt_result; agent_end carries the message.
-    const promptId = await this.send({ type: "prompt", message }, 60_000);
+    await this.send({ type: "prompt", message }, 60_000);
     // Wait for the result with a global turn timeout.
     const timer = setTimeout(() => {
       if (!settled) {
@@ -334,33 +334,8 @@ export class OmpRunner {
       }
     }, TURN_TIMEOUT_MS);
 
-    // Also resolve on prompt_result if session_settled never comes.
-    const pollResult = setInterval(async () => {
-      if (settled) return;
-      try {
-        const state = await this.send({ type: "get_state" }, 5_000);
-        const data = state?.data as any;
-        if (data && (data.isStreaming === false) && answerText) {
-          // streaming finished; if we already saw agent_end we can finish.
-        }
-      } catch {
-        // ignore; loop will be cleared on finish
-      }
-    }, 15_000);
-
-    // The primary completion path: agent_end + session_settled. If the
-    // session never settles (background work), the turn timeout covers it.
-    const checkSettle = setInterval(() => {
-      if (!settled && answerText && events.some(e => e.type === "agent_end")) {
-        // agent_end seen; give session_settled a moment then finish.
-        setTimeout(finish, 500).unref?.();
-      }
-    }, 1_000);
-
     const result = await resultPromise;
     clearTimeout(timer);
-    clearInterval(pollResult);
-    clearInterval(checkSettle);
     this.eventListener = null;
     this.sessionListener = null;
     return result;
