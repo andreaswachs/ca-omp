@@ -89,7 +89,7 @@ export class A2AServer {
 
   private async onSendMessage(call: grpc.ServerUnaryCall<any, any>, cb: grpc.sendUnaryData<any>): Promise<void> {
     try {
-      const task = await this.execute(call.request, false);
+      const task = await this.execute(call.request, false, undefined, dispatchIdFromCall(call));
       cb(null, { task });
     } catch (err) {
       cb(toGrpcError(err), undefined);
@@ -101,7 +101,7 @@ export class A2AServer {
       try {
         await this.execute(call.request, true, event => {
           call.write(event);
-        });
+        }, dispatchIdFromCall(call));
         call.end();
       } catch (err) {
         call.emit("error", toGrpcError(err));
@@ -178,7 +178,7 @@ export class A2AServer {
    *  - false: emit events into a transcript, return the final task
    *  - true:  forward each event to onEvent as it happens
    */
-  private async execute(request: any, stream: boolean, onEvent?: (event: any) => void): Promise<any> {
+  private async execute(request: any, stream: boolean, onEvent?: (event: any) => void, dispatchId?: string): Promise<any> {
     const message = request.message;
     if (!message || !message.parts) throw invalidParamsError("message is required");
 
@@ -195,7 +195,6 @@ export class A2AServer {
     const taskId = message.task_id || randomUUID();
 
     let record: TaskRecord;
-    let dispatchId: string | undefined;
 
     if (isNewTask) {
       // Create the task: submitted state with the inbound message as history.
@@ -209,7 +208,6 @@ export class A2AServer {
       record = { task, version: 0 };
       this.tasks.set(taskId, record);
       try {
-        dispatchId = extractDispatchId(request);
         record.version = await this.store.createTask(task, dispatchId);
       } catch (err) {
         this.tasks.delete(taskId);
@@ -360,10 +358,12 @@ function extractPrompt(message: any): string {
   return texts.join("\n") || (message.raw ? "[binary message]" : "");
 }
 
-/** The gateway attaches its dispatch fence as gRPC metadata. */
-function extractDispatchId(request: any): string | undefined {
-  // grpc-js does not expose per-request metadata on the message; we accept
-  // it via the metadata interceptor below. This field is unused as a fallback.
+/** The gateway attaches its dispatch fence as the x-kagent-dispatch-id header. */
+function dispatchIdFromCall(call: any): string | undefined {
+  const values = call.metadata?.get?.("x-kagent-dispatch-id");
+  if (Array.isArray(values) && values.length > 0 && typeof values[0] === "string") {
+    return values[0];
+  }
   return undefined;
 }
 
