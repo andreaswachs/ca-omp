@@ -182,7 +182,15 @@ export class A2AServer {
     const message = request.message;
     if (!message || !message.parts) throw invalidParamsError("message is required");
 
-    const contextId = message.context_id || randomUUID();
+    // The kagent gateway stamps the session's ContextId onto the message, and
+    // the task store requires task.ContextID == session.ContextID (== the
+    // session ID in the actor's identity file). Trust the identity file over
+    // the wire value: a mismatch means the send was routed to the wrong actor.
+    const identitySessionId = this.store.getSessionId();
+    const contextId = message.context_id || identitySessionId;
+    if (message.context_id && message.context_id !== identitySessionId) {
+      console.warn(`[server] message context_id ${message.context_id} != identity session ${identitySessionId}; using identity`);
+    }
     const isNewTask = !message.task_id;
     const taskId = message.task_id || randomUUID();
 
