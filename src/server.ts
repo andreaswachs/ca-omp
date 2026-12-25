@@ -19,7 +19,7 @@ import * as grpc from "@grpc/grpc-js";
 import * as protoLoader from "@grpc/proto-loader";
 import { randomUUID } from "crypto";
 import { join } from "path";
-import { TaskStoreClient, type TaskWire } from "./taskstore";
+import { TaskStoreClient, taskToProto, type TaskWire } from "./taskstore";
 import type { OmpRunner } from "./runner";
 
 const TASK_STATE_SUBMITTED = 1;
@@ -89,8 +89,10 @@ export class A2AServer {
 
   private async onSendMessage(call: grpc.ServerUnaryCall<any, any>, cb: grpc.sendUnaryData<any>): Promise<void> {
     try {
-      const task = await this.execute(call.request, false, undefined, dispatchIdFromCall(call));
-      cb(null, { task });
+      // execute() returns the task record's wire form; keepCase: true means
+      // the response must carry snake_case fields (taskToProto).
+      const result = await this.execute(call.request, false, undefined, dispatchIdFromCall(call));
+      cb(null, { task: taskToProto(result.task) });
     } catch (err) {
       cb(toGrpcError(err), undefined);
     }
@@ -118,12 +120,12 @@ export class A2AServer {
       try {
         const stored = await this.store.getTask(id);
         if (!stored) return cb(notFoundError(`task ${id} not found`), undefined);
-        return cb(null, stored.task);
+        return cb(null, taskToProto(stored.task));
       } catch (err) {
         return cb(toGrpcError(err), undefined);
       }
     }
-    cb(null, record.task);
+    cb(null, taskToProto(record.task));
   }
 
   private async onListTasks(call: grpc.ServerUnaryCall<any, any>, cb: grpc.sendUnaryData<any>): Promise<void> {
@@ -139,17 +141,15 @@ export class A2AServer {
     const running = this.running.get(id);
     if (running) running.cancel();
     try {
-      record.task.status.state = TASK_STATE_CANCELED;
-      await this.persist(record, {
-        task_id: id,
-        context_id: record.task.contextId,
-        status: { state: TASK_STATE_CANCELED },
-      });
+      const canceledStatus = taskStatus(TASK_STATE_CANCELED);
+      record.task.status = canceledStatus;
+      const canceled = statusUpdateEvent(id, record.task.contextId ?? "", canceledStatus);
+      record.version = await this.store.updateTask(record.task, canceledToStreamResponse(canceled), record.version);
       await this.store.settleTask(id, record.version);
     } catch (err) {
       return cb(toGrpcError(err), undefined);
     }
-    cb(null, record.task);
+    cb(null, taskToProto(record.task));
   }
 
   private onSubscribeToTask(call: grpc.ServerWritableStream<any, any>): void {
@@ -167,7 +167,7 @@ export class A2AServer {
     }
     // Live forwarding is handled by the streaming send; subscriptions see
     // snapshots on demand.
-    call.write({ task: record.task });
+    call.write({ task: taskToProto(record.task) });
     call.end();
   }
 
