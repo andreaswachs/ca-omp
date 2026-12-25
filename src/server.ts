@@ -49,6 +49,7 @@ export class A2AServer {
       enums: Number,
       defaults: true,
       oneofs: true,
+      includeDirs: [join(import.meta.dir, "../proto")],
     });
     const pkg = grpc.loadPackageDefinition(def) as any;
     const service = pkg.lf?.a2a?.v1?.A2AService;

@@ -10,10 +10,10 @@
  */
 import * as grpc from "@grpc/grpc-js";
 import * as protoLoader from "@grpc/proto-loader";
-import { readFileSync } from "fs";
+import { readFileSync, existsSync } from "fs";
 import { join } from "path";
 
-const IDENTITY_PATH = "/run/kagent/identity/name";
+const IDENTITY_PATH = process.env.KAGENT_IDENTITY_PATH ?? "/run/kagent/identity/name";
 const MAX_MESSAGE_BYTES = 16 << 20;
 
 export interface TaskWire {

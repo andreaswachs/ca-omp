@@ -3,7 +3,6 @@ syntax = "proto3";
 package kagent.runtime.v1;
 
 import "a2a.proto";
-import "buf/validate/validate.proto";
 
 option go_package = "github.com/kagent-dev/kagent/go/api/gen/kagent/runtime/v1;runtimev1";
 
@@ -31,15 +30,10 @@ message StoredTask {
 }
 
 message TaskStoreServiceCreateTaskRequest {
-  string session_id = 1 [(buf.validate.field).string.uuid = true];
-  lf.a2a.v1.Task task = 2 [(buf.validate.field).required = true];
+  string session_id = 1;
+  lf.a2a.v1.Task task = 2;
   // Gateway attempt fence, consumed by the first active save before native work.
-  optional string dispatch_id = 3 [(buf.validate.field).string.uuid = true];
-  option (buf.validate.message).cel = {
-    id: "task_store.create_identity"
-    message: "task and context IDs are required"
-    expression: "this.task.id != '' && this.task.context_id != ''"
-  };
+  optional string dispatch_id = 3;
 }
 
 message TaskStoreServiceCreateTaskResponse {
@@ -47,8 +41,8 @@ message TaskStoreServiceCreateTaskResponse {
 }
 
 message TaskStoreServiceGetTaskRequest {
-  string session_id = 1 [(buf.validate.field).string.uuid = true];
-  string task_id = 2 [(buf.validate.field).string.min_len = 1];
+  string session_id = 1;
+  string task_id = 2;
 }
 
 message TaskStoreServiceGetTaskResponse {
@@ -56,18 +50,13 @@ message TaskStoreServiceGetTaskResponse {
 }
 
 message TaskStoreServiceUpdateTaskRequest {
-  string session_id = 1 [(buf.validate.field).string.uuid = true];
-  lf.a2a.v1.Task task = 2 [(buf.validate.field).required = true];
-  int64 expected_version = 3 [(buf.validate.field).int64.gt = 0];
+  string session_id = 1;
+  lf.a2a.v1.Task task = 2;
+  int64 expected_version = 3;
   // Go's SDK supplies the triggering event. Snapshot-only SDKs omit it; the
   // task then describes the complete update. History is archived separately.
   lf.a2a.v1.StreamResponse event = 4;
-  optional string dispatch_id = 5 [(buf.validate.field).string.uuid = true];
-  option (buf.validate.message).cel = {
-    id: "task_store.task_identity"
-    message: "task and context IDs are required"
-    expression: "this.task.id != '' && this.task.context_id != ''"
-  };
+  optional string dispatch_id = 5;
 }
 
 message TaskStoreServiceUpdateTaskResponse {
@@ -77,8 +66,8 @@ message TaskStoreServiceUpdateTaskResponse {
 }
 
 message TaskStoreServiceListTasksRequest {
-  string session_id = 1 [(buf.validate.field).string.uuid = true];
-  lf.a2a.v1.ListTasksRequest request = 2 [(buf.validate.field).required = true];
+  string session_id = 1;
+  lf.a2a.v1.ListTasksRequest request = 2;
 }
 
 message TaskStoreServiceListTasksResponse {
@@ -86,9 +75,9 @@ message TaskStoreServiceListTasksResponse {
 }
 
 message TaskStoreServiceSettleTaskRequest {
-  string session_id = 1 [(buf.validate.field).string.uuid = true];
-  string task_id = 2 [(buf.validate.field).string.min_len = 1];
-  int64 version = 3 [(buf.validate.field).int64.gt = 0];
+  string session_id = 1;
+  string task_id = 2;
+  int64 version = 3;
 }
 
 message TaskStoreServiceSettleTaskResponse {}

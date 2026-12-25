@@ -20,7 +20,7 @@ async function main(): Promise<void> {
 
   let config;
   try {
-    config = parseADKConfig(`${CONFIG_DIR}/config.json`);
+    config = parseADKConfig(await Bun.file(`${CONFIG_DIR}/config.json`).text());
   } catch (err) {
     console.error(`[main] cannot read ${CONFIG_DIR}/config.json: ${err}`);
     // Opaque mode: serve anyway, but the agent has no model.
@@ -34,7 +34,7 @@ async function main(): Promise<void> {
   const ompDir = agentDirFor(OMP_DATA_ROOT);
   const model = config.agent?.model;
   if (model?.model) {
-    writeModelsConfig(ompDir, model, config.agent?.instruction);
+    writeModelsConfig(ompDir, model);
   } else {
     console.warn("[main] no model in config; omp will have no provider configured");
   }
@@ -44,6 +44,17 @@ async function main(): Promise<void> {
   if (systemPrompt) env.PI_APPEND_SYSTEM_PROMPT = systemPrompt;
 
   const runner = new OmpRunner({ agentDir: ompDir, env, cwd: `${OMP_DATA_ROOT}/workspaces` });
+  if (model?.model) {
+    // The provider id matches the models.yml generated above.
+    const providerId = `kagent-${model.providerName || "openai"}`;
+    try {
+      await runner.ensureStarted();
+      await runner.setModel(providerId, model.model);
+      console.log(`[main] model set: ${providerId}/${model.model}`);
+    } catch (err) {
+      console.error(`[main] failed to set model: ${err}`);
+    }
+  }
   const store = new TaskStoreClient(runtime.controlPlaneUrl);
   const server = new A2AServer(port, runner, store, loadAgentCard(CONFIG_DIR, runtime.name));
 

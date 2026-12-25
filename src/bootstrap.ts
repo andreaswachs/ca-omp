@@ -41,6 +41,7 @@ function loadBootstrapProto(): grpc.LoadObjectDefinition {
     enums: Number,
     defaults: true,
     oneofs: true,
+    includeDirs: [join(import.meta.dir, "../proto")],
   });
   return grpc.loadPackageDefinition(def) as unknown as grpc.LoadObjectDefinition;
 }

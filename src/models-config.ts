@@ -1,9 +1,11 @@
 /**
  * Generates omp's models.yml custom provider from kagent's compiled ModelConfig.
  *
- * The egress gateway injects the real model credential into requests whose
- * Authorization header targets the ModelConfig's base URL, so omp only needs
- * any non-empty key configured (kagent's placeholder).
+ * kagent injects the real model credential via the egress gateway: the
+ * OPENAI_API_KEY / ANTHROPIC_API_KEY env var arrives as a placeholder in the
+ * actor, and the egress proxy replaces the Authorization / x-api-key header
+ * on requests to the ModelConfig's base URL with the real credential. So omp
+ * only needs a non-empty key configured to make the provider selectable.
  */
 import { writeFileSync } from "fs";
 import { join } from "path";
@@ -26,29 +28,33 @@ function ymlQuote(value: string): string {
   return JSON.stringify(value);
 }
 
-export function buildModelsYml(model: ModelLike, instruction?: string): string {
+export function buildModelsYml(model: ModelLike): string {
   const baseUrl = (model.provider.base_url ?? model.provider.baseUrl ?? "") as string;
   if (!baseUrl) throw new Error(`model config ${model.providerName} has no base_url`);
   const providerId = `kagent-${model.providerName}`;
+  const kind = OMP_API_KIND[model.providerName] ?? "openai-completions";
+  // The egress gateway injects the credential into the auth header, so the
+  // configured key only needs to make omp select the provider. authHeader
+  // matches how OpenAI-family endpoints receive bearer tokens.
+  const apiKeyEnv = model.providerName === "anthropic" ? "ANTHROPIC_API_KEY" : "OPENAI_API_KEY";
   const lines: string[] = [
     `providers:`,
     `  ${providerId}:`,
     `    baseUrl: ${ymlQuote(baseUrl)}`,
-    `    api: ${OMP_API_KIND[model.providerName] ?? "openai-completions"}`,
-    // Env-var-or-literal: the egress gateway injects the real credential,
-    // so the value here only needs to make omp select the provider.
-    `    apiKey: ${model.providerName === "anthropic" ? "ANTHROPIC_API_KEY" : "OPENAI_API_KEY"}`,
+    `    api: ${kind}`,
+    `    apiKey: ${apiKeyEnv}`,
+    `    authHeader: true`,
     `    models:`,
     `      - id: ${ymlQuote(model.model)}`,
     `        name: ${ymlQuote(model.model)}`,
-    `        api: ${OMP_API_KIND[model.providerName] ?? "openai-completions"}`,
+    `        api: ${kind}`,
     `        contextWindow: 200000`,
     `        maxTokens: 32000`,
   ];
   return lines.join("\n") + "\n";
 }
 
-export function writeModelsConfig(ompDir: string, model: ModelLike, instruction?: string): void {
-  const yml = buildModelsYml(model, instruction);
+export function writeModelsConfig(ompDir: string, model: ModelLike): void {
+  const yml = buildModelsYml(model);
   writeFileSync(join(ompDir, "models.yml"), yml);
 }

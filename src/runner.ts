@@ -97,12 +97,12 @@ export class OmpRunner {
     });
     this.proc = proc;
     this.ready = false;
+    let readyReject: (() => void) | undefined;
     const readyError = new Promise<never>((_, reject) => {
       const timer = setTimeout(() => reject(new Error(`omp did not become ready; stderr tail:\n${this.stderrTail.join("\n")}`)), READY_TIMEOUT_MS);
       timer.unref?.();
       readyReject = () => clearTimeout(timer);
     });
-    let readyReject: () => void = () => {};
 
     const rl = createInterface({ input: proc.stdout });
     this.rl = rl;
@@ -120,6 +120,7 @@ export class OmpRunner {
       new Promise<void>(resolve => this.readyWaiters.push(resolve)),
       readyError,
     ]);
+    readyReject?.();
   }
 
   private handleExit(err: Error): void {
@@ -351,11 +352,28 @@ export class OmpRunner {
     return result;
   }
 
-  /** Attach to (or start) the omp session with the given id. */
+  /**
+   * Attach to the omp session with the given id. Creates it when no saved
+   * session carries the id (a fresh kagent conversation), or switches to the
+   * saved transcript (a resumed/restarted actor, or a follow-up message).
+   */
   async attachSession(sessionId: string): Promise<void> {
     await this.ensureStarted();
-    const res = await this.send({ type: "switch_session", sessionId }, 30_000);
-    if (!res?.success) throw new Error(`switch_session failed: ${res?.error ?? "unknown"}`);
+    try {
+      const res = await this.send({ type: "new_session", sessionId }, 30_000);
+      if (res?.success) return;
+    } catch {
+      // "already in use" or similar: the session exists on disk — switch.
+    }
+    const sw = await this.send({ type: "switch_session", sessionId }, 30_000);
+    if (!sw?.success) throw new Error(`switch_session failed: ${sw?.error ?? "unknown"}`);
+  }
+
+  /** Select the model for subsequent turns (provider/modelId). */
+  async setModel(provider: string, modelId: string): Promise<void> {
+    await this.ensureStarted();
+    const res = await this.send({ type: "set_model", provider, modelId }, 30_000);
+    if (!res?.success) throw new Error(`set_model failed: ${res?.error ?? "unknown"}`);
   }
 
   async dispose(): Promise<void> {

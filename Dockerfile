@@ -11,7 +11,6 @@ FROM oven/bun:1.4-debian AS adapter
 WORKDIR /app
 COPY package.json bun.lock* ./
 RUN bun install --frozen-lockfile
-COPY tsconfig.json ./
 COPY src/ src/
 COPY proto/ proto/
 
@@ -27,8 +26,12 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 # omp CLI + native addon (prebuilt linux-arm64). Pinned for reproducibility.
+# Install into /usr/local so the bin shim is on PATH for every user (gVisor
+# actors may run as a non-root uid).
+ENV BUN_INSTALL=/usr/local
 RUN bun install -g @oh-my-pi/pi-coding-agent@19.8.14 \
- && ln -sf $(bun pm bin -g 2>/dev/null || echo /root/.bun/bin)/omp /usr/local/bin/omp 2>/dev/null || true
+ && ln -sf /usr/local/bin/omp /usr/local/bin/.omp-check 2>/dev/null || true
+RUN test -x /usr/local/bin/omp || (echo "omp bin missing" && exit 1)
 
 WORKDIR /app
 COPY --from=adapter /app/node_modules/ node_modules/
