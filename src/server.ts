@@ -333,13 +333,15 @@ function normalizeMessage(message: any): any {
 }
 
 function statusUpdate(taskId: string, contextId: string, state: number, message?: any): any {
+  const now = new Date();
   return {
     task_id: taskId,
     context_id: contextId,
     status: {
       state,
       ...(message ? { message } : {}),
-      timestamp: new Date().toISOString(),
+      // proto Timestamp: seconds since epoch + nanos within the second.
+      timestamp: { seconds: Math.floor(now.getTime() / 1000), nanos: (now.getUTCMilliseconds() % 1000) * 1e6 },
     },
   };
 }
