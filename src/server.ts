@@ -297,7 +297,9 @@ export class A2AServer {
         task_id: taskId,
         context_id: contextId,
         artifact,
-        append: true,
+        // A new artifact (not yet in the stored task) must replace, not append:
+        // the controller's applyTaskEvent rejects append for an unknown id.
+        append: false,
         last_chunk: true,
       };
       record.version = await this.store.updateTask(record.task, { artifact_update: artifactUpdate }, record.version);

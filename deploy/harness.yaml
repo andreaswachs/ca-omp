@@ -9,8 +9,11 @@ metadata:
   namespace: kagent
 spec:
   byo: {}
+  env:
+    - name: OMP_DIAGNOSTICS
+      value: "1"
   workload:
-    image: ghcr.io/andreaswachs/ca-omp@sha256:b998fa475f634f1837c512556ed0483cb4c57373fec9338c698ccb39ce68530f
+    image: ghcr.io/andreaswachs/ca-omp@sha256:9e643cdfc404fa27cd95f9ef1938d21402b743e800ed402adadb37a235083fce
     command: ["bun", "run", "src/index.ts"]
   substrate:
     workerPoolRef:
