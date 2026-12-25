@@ -30,6 +30,8 @@ export class TaskStoreClient {
   private sessionId: string;
 
   constructor(controlPlaneUrl: string) {
+    // grpc-js wants host:port; kagent delivers an http:// URL.
+    const target = controlPlaneUrl.replace(/^https?:\/\//, "");
     const def = protoLoader.loadSync(join(import.meta.dir, "../proto/task_store.proto"), {
       keepCase: true,
       longs: Number,
@@ -41,7 +43,7 @@ export class TaskStoreClient {
     const pkg = grpc.loadPackageDefinition(def) as any;
     const service = pkg.kagent?.runtime?.v1?.TaskStoreService;
     if (!service) throw new Error("TaskStoreService missing from task_store.proto");
-    this.client = new service(controlPlaneUrl, grpc.credentials.createInsecure(), {
+    this.client = new service(target, grpc.credentials.createInsecure(), {
       "grpc.max_send_message_length": MAX_MESSAGE_BYTES,
       "grpc.max_receive_message_length": MAX_MESSAGE_BYTES,
     });

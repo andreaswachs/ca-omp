@@ -1,0 +1,9 @@
+# Egress grant for the model provider endpoint used by the omp BYO agent.
+apiVersion: api.kagent.dev/v1alpha3
+kind: EgressPolicy
+metadata:
+  name: corti
+  namespace: kagent
+spec:
+  destinations:
+    - origin: https://ai.eu.corti.app

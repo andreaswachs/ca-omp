@@ -196,7 +196,8 @@ function fetchBundle(descriptor: BootstrapDescriptor): Promise<BootstrapBundle> 
     if (!kagent?.BootstrapService) return reject(new Error("bootstrap service not in proto"));
     const url = descriptor.control_plane_url;
     if (!url) return reject(new Error("bootstrap descriptor has no control_plane_url"));
-    const client = new kagent.BootstrapService(url, grpc.credentials.createInsecure());
+    const target = url.replace(/^https?:\/\//, "");
+    const client = new kagent.BootstrapService(target, grpc.credentials.createInsecure());
     client.GetBootstrapConfig(
       {},
       { deadline: Date.now() + 20_000 },
