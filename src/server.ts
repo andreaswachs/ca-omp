@@ -225,12 +225,12 @@ export class A2AServer {
       record.version = await this.store.updateTask(record.task, { message: normalizeMessage(message) }, record.version);
     }
 
-    // Working status before any side effect.
-    const working = statusUpdate(taskId, contextId, TASK_STATE_WORKING);
-    if (!stream && !onEvent) {
-      // unary: persist only, no intermediate events
-    }
-    record.task.status = { state: TASK_STATE_WORKING };
+    // Working status before any side effect. The task's status and the event's
+    // status must be proto-equal (the controller's taskTransition enforces it),
+    // so build both from one object.
+    const workingStatus = taskStatus(TASK_STATE_WORKING);
+    record.task.status = workingStatus;
+    const working = statusUpdateEvent(taskId, contextId, workingStatus);
     record.version = await this.store.updateTask(record.task, workingToStreamResponse(working), record.version);
     if (stream) onEvent?.(working);
 
@@ -246,16 +246,18 @@ export class A2AServer {
       turnResult = await this.runner.turn(extractPrompt(message));
       if (turnResult.failed) {
         const msg = agentMessage(`Task failed: ${turnResult.error ?? "unknown error"}`);
-        const failed = statusUpdate(taskId, contextId, TASK_STATE_FAILED, msg);
-        record.task.status = { state: TASK_STATE_FAILED, message: msg };
+        const failedStatus = taskStatus(TASK_STATE_FAILED, msg);
+        record.task.status = failedStatus;
+        const failed = statusUpdateEvent(taskId, contextId, failedStatus);
         record.version = await this.store.updateTask(record.task, failedToStreamResponse(failed), record.version);
         if (stream) onEvent?.(failed);
         await this.store.settleTask(taskId, record.version);
         return { task: record.task };
       }
       if (cancelled) {
-        const canceled = statusUpdate(taskId, contextId, TASK_STATE_CANCELED);
-        record.task.status = { state: TASK_STATE_CANCELED };
+        const canceledStatus = taskStatus(TASK_STATE_CANCELED);
+        record.task.status = canceledStatus;
+        const canceled = statusUpdateEvent(taskId, contextId, canceledStatus);
         record.version = await this.store.updateTask(record.task, canceledToStreamResponse(canceled), record.version);
         if (stream) onEvent?.(canceled);
         await this.store.settleTask(taskId, record.version);
@@ -263,8 +265,9 @@ export class A2AServer {
       }
     } catch (err) {
       const msg = agentMessage(String(err?.message ?? err));
-      const failed = statusUpdate(taskId, contextId, TASK_STATE_FAILED, msg);
-      record.task.status = { state: TASK_STATE_FAILED, message: msg };
+      const failedStatus = taskStatus(TASK_STATE_FAILED, msg);
+      record.task.status = failedStatus;
+      const failed = statusUpdateEvent(taskId, contextId, failedStatus);
       try {
         record.version = await this.store.updateTask(record.task, failedToStreamResponse(failed), record.version);
         await this.store.settleTask(taskId, record.version);
@@ -304,8 +307,9 @@ export class A2AServer {
     // Terminal status with the answer as its message — the kagent CLI and UI
     // read the answer from task.status.message / artifacts.
     const finalMessage = answer ? agentMessage(answer) : undefined;
-    const completed = statusUpdate(taskId, contextId, TASK_STATE_COMPLETED, finalMessage);
-    record.task.status = { state: TASK_STATE_COMPLETED, message: finalMessage };
+    const completedStatus = taskStatus(TASK_STATE_COMPLETED, finalMessage);
+    record.task.status = completedStatus;
+    const completed = statusUpdateEvent(taskId, contextId, completedStatus);
     record.version = await this.store.updateTask(record.task, completedToStreamResponse(completed), record.version);
     if (stream) onEvent?.(completed);
 
@@ -332,17 +336,27 @@ function normalizeMessage(message: any): any {
   };
 }
 
-function statusUpdate(taskId: string, contextId: string, state: number, message?: any): any {
+/**
+ * A task status object. The controller's taskTransition requires the event's
+ * status to be proto-equal to the task's status, so the task and its update
+ * event are built from one of these.
+ */
+function taskStatus(state: number, message?: any): any {
   const now = new Date();
+  return {
+    state,
+    ...(message ? { message } : {}),
+    // proto Timestamp: seconds since epoch + nanos within the second.
+    timestamp: { seconds: Math.floor(now.getTime() / 1000), nanos: (now.getUTCMilliseconds() % 1000) * 1e6 },
+  };
+}
+
+/** A TaskStatusUpdateEvent carrying the given status. */
+function statusUpdateEvent(taskId: string, contextId: string, status: any): any {
   return {
     task_id: taskId,
     context_id: contextId,
-    status: {
-      state,
-      ...(message ? { message } : {}),
-      // proto Timestamp: seconds since epoch + nanos within the second.
-      timestamp: { seconds: Math.floor(now.getTime() / 1000), nanos: (now.getUTCMilliseconds() % 1000) * 1e6 },
-    },
+    status,
   };
 }
 
