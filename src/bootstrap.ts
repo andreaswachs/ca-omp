@@ -262,6 +262,7 @@ export async function materializeFromBootstrap(configDir: string): Promise<Boots
   }
 
   const bundle = await fetchBundle(descriptor);
+  log(`fetched bundle: revision=${bundle.revision.slice(0, 16)} config=${bundle.configJson.length}B card=${bundle.agentCardJson.length}B sha=${bundle.sha256.slice(0, 16)}`);
   if (bundle.revision !== descriptor.revision) {
     throw new Error(`bootstrap bundle revision ${bundle.revision} does not match descriptor ${descriptor.revision}`);
   }
