@@ -28,7 +28,7 @@ export interface TurnResult {
   error?: string;
 }
 
-const OMP_CLI = process.env.OMP_CLI ?? "omp";
+const OMP_CLI = process.env.OMP_CLI ?? "/usr/local/bin/omp";
 const TURN_TIMEOUT_MS = Number(process.env.OMP_TURN_TIMEOUT_MS ?? 15 * 60 * 1000);
 const READY_TIMEOUT_MS = Number(process.env.OMP_READY_TIMEOUT_MS ?? 60_000);
 
@@ -81,6 +81,7 @@ export class OmpRunner {
 
   private async start(): Promise<void> {
     mkdirSync(this.opts.agentDir, { recursive: true });
+    if (this.opts.cwd) mkdirSync(this.opts.cwd, { recursive: true });
     const args = ["--mode", "rpc", "--no-ui"];
     if (this.opts.cwd) args.push("--cwd", this.opts.cwd);
     const env: Record<string, string> = {
@@ -90,11 +91,16 @@ export class OmpRunner {
       PI_NO_TITLE: "1",
     };
     if (this.opts.cwd) env.PI_CODING_AGENT_DIR = this.opts.agentDir;
-    const proc = spawn(OMP_CLI, args, {
-      cwd: this.opts.cwd ?? "/",
-      env,
-      stdio: ["pipe", "pipe", "pipe"],
-    });
+    let proc: ReturnType<typeof spawn>;
+    try {
+      proc = spawn(OMP_CLI, args, {
+        cwd: this.opts.cwd ?? "/",
+        env,
+        stdio: ["pipe", "pipe", "pipe"],
+      });
+    } catch (err) {
+      throw new Error(`failed to spawn ${OMP_CLI}: ${err}`);
+    }
     this.proc = proc;
     this.ready = false;
     let readyReject: (() => void) | undefined;
