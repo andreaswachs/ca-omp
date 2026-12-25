@@ -198,8 +198,14 @@ function fetchBundle(descriptor: BootstrapDescriptor): Promise<BootstrapBundle> 
     if (!url) return reject(new Error("bootstrap descriptor has no control_plane_url"));
     const target = url.replace(/^https?:\/\//, "");
     const client = new kagent.BootstrapService(target, grpc.credentials.createInsecure());
+    // The egress gateway replaces this placeholder with the Actor's JWT
+    // (audience kagent-bootstrap) on the way to the controller. Without the
+    // header the gateway forwards the request unauthenticated.
+    const md = new grpc.Metadata();
+    md.set("authorization", "Bearer placeholder");
     client.GetBootstrapConfig(
       {},
+      md,
       { deadline: Date.now() + 20_000 },
       (err: grpc.ServiceError | null, res: any) => {
         if (err) return reject(err);
