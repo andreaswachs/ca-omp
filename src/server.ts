@@ -228,6 +228,15 @@ export class A2AServer {
     // Working status before any side effect. The task's status and the event's
     // status must be proto-equal (the controller's taskTransition enforces it),
     // so build both from one object.
+    //
+    // Attach the session BEFORE the working update: the first prompt on a
+    // freshly (re)spawned omp child otherwise pays the full ~25s startup
+    // (three loadNative passes plus capability discovery) inside the prompt
+    // RPC. Attaching here overlaps that startup with the task-store round
+    // trips above, and the turn's own attachSession below is then a no-op.
+    const ompSessionId = ompSessionIdForContext(contextId);
+    await this.runner.attachSession(ompSessionId);
+
     const workingStatus = taskStatus(TASK_STATE_WORKING);
     record.task.status = workingStatus;
     const working = statusUpdateEvent(taskId, contextId, workingStatus);
@@ -241,7 +250,8 @@ export class A2AServer {
 
     let turnResult;
     try {
-      const ompSessionId = ompSessionIdForContext(contextId);
+      // Session already attached before the working update; this is a no-op
+      // re-attach for a warm runner and a safety net if that attach failed.
       await this.runner.attachSession(ompSessionId);
       turnResult = await this.runner.turn(extractPrompt(message));
       if (turnResult.failed) {

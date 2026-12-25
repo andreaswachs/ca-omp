@@ -43,6 +43,13 @@ export class OmpRunner {
   private pending = new Map<string, Pending>();
   private requestSeq = 0;
   private ready = false;
+  /**
+   * Serializes turns. The runner owns one omp child, so a second turn's
+   * prompt must not interleave with the first — concurrent A2A sends would
+   * otherwise double-drive the same child (duplicate startups, mixed
+   * transcripts). Turns queue; each still gets its own session attach.
+   */
+  private turnQueue: Promise<unknown> = Promise.resolve();
   private readyWaiters: Array<() => void> = [];
   private stderrTail: string[] = [];
   private eventListener: ((event: RunnerEvent) => void) | null = null;
@@ -70,7 +77,7 @@ export class OmpRunner {
   async ensureStarted(): Promise<void> {
     if (this.proc && !this.disposed) {
       if (this.ready) return;
-      await new Promise<void>(resolve => this.readyWaiters.push(resolve));
+      await this.waitReady();
       return;
     }
     if (!this.starting) {
@@ -79,6 +86,16 @@ export class OmpRunner {
       });
     }
     await this.starting;
+  }
+
+  /**
+   * Wait for the ready frame. Unlike ensureStarted this never triggers a
+   * spawn, so a concurrent caller cannot cancel the startup by aborting its
+   * own wait; it only observes an already-in-flight start.
+   */
+  private async waitReady(): Promise<void> {
+    if (this.ready) return;
+    await new Promise<void>(resolve => this.readyWaiters.push(resolve));
   }
 
   private async start(): Promise<void> {
@@ -250,8 +267,18 @@ export class OmpRunner {
     });
   }
 
-  /** Run one turn to completion and return the answer. */
+  /**
+   * Run one turn to completion and return the answer. Concurrent calls are
+   * serialized: each turn drives the single omp child to completion before
+   * the next begins.
+   */
   async turn(message: string): Promise<TurnResult> {
+    const run = this.turnQueue.then(() => this.runTurn(message));
+    this.turnQueue = run.catch(() => {});
+    return run;
+  }
+
+  private async runTurn(message: string): Promise<TurnResult> {
     await this.ensureStarted();
     const events: RunnerEvent[] = [];
     let answerText = "";
