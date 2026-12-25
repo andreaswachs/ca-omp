@@ -210,11 +210,12 @@ function fetchBundle(descriptor: BootstrapDescriptor): Promise<BootstrapBundle> 
       (err: grpc.ServiceError | null, res: any) => {
         if (err) return reject(err);
         const b = res.bundle;
+        // proto3 JSON uses the proto's snake_case field names (keepCase).
         resolve({
-          formatVersion: Number(b.formatVersion ?? 0),
+          formatVersion: Number(b.format_version ?? 0),
           revision: b.revision ?? "",
-          configJson: b.configJson ?? new Uint8Array(0),
-          agentCardJson: b.agentCardJson ?? new Uint8Array(0),
+          configJson: b.config_json ?? new Uint8Array(0),
+          agentCardJson: b.agent_card_json ?? new Uint8Array(0),
           sha256: b.sha256 ?? "",
         });
       },
