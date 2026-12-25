@@ -380,28 +380,28 @@ function stateName(state?: number): string {
   return ["unspecified", "submitted", "working", "completed", "failed", "canceled", "input-required", "rejected", "auth-required"][state ?? 0];
 }
 
-function grpcError(code: number, message: string): grpc.Error {
-  return { code: code as any, details: message, metadata: new grpc.Metadata() } as any;
+function grpcError(code: number, message: string): Error {
+  const err = new Error(message) as any;
+  err.code = code;
+  err.details = message;
+  err.metadata = new grpc.Metadata();
+  return err;
 }
 
-function notFoundError(message: string): grpc.Error {
+function notFoundError(message: string): Error {
   return grpcError(5, message); // NOT_FOUND
 }
 
-function invalidParamsError(message: string): grpc.Error {
+function invalidParamsError(message: string): Error {
   return grpcError(3, message); // INVALID_ARGUMENT
 }
 
 /** Map errors to gRPC status with the a2a-go error-info reason. */
-function toGrpcError(err: any): grpc.Error {
-  if (err instanceof grpc.Error) return err;
+function toGrpcError(err: any): Error {
+  // grpc-js treats an error with a numeric .code as a status error.
+  if (err && typeof err.code === "number" && err.details !== undefined) return err;
   const message = String(err?.message ?? err);
-  // kagent maps internal errors with reason INTERNAL_ERROR; other sentinels
-  // use their own reasons. Keep it simple: internal for unknowns.
-  return {
-    ...grpcError(13, message),
-    ...(err?.code ? {} : {}),
-  } as any;
+  return grpcError(13, message); // INTERNAL
 }
 
 // Session-id mapping shared with the runner.
