@@ -30,6 +30,21 @@ async function main(): Promise<void> {
   const runtime = config.runtime;
   const port = runtime.port && runtime.port > 0 ? runtime.port : A2A_PORT;
 
+  // Readiness on a separate port, per kagent's contract. Bind it BEFORE
+  // starting omp: the golden snapshot probes /readyz, and a slow or failing
+  // omp startup must not keep the actor from becoming ready.
+  const { serve } = await import("bun");
+  const readiness = serve({
+    port: READINESS_PORT,
+    fetch(req) {
+      if (new URL(req.url).pathname === "/readyz") {
+        return new Response("ok\n");
+      }
+      return new Response("not found", { status: 404 });
+    },
+  });
+  console.log(`[main] readiness serving on :${READINESS_PORT}`);
+
   // Configure omp's model provider from the compiled ModelConfig.
   const ompDir = agentDirFor(OMP_DATA_ROOT);
   const model = config.agent?.model;
@@ -44,34 +59,26 @@ async function main(): Promise<void> {
   if (systemPrompt) env.PI_APPEND_SYSTEM_PROMPT = systemPrompt;
 
   const runner = new OmpRunner({ agentDir: ompDir, env, cwd: `${OMP_DATA_ROOT}/workspaces` });
-  if (model?.model) {
-    // The provider id matches the models.yml generated above.
-    const providerId = `kagent-${model.providerName || "openai"}`;
-    try {
-      await runner.ensureStarted();
-      await runner.setModel(providerId, model.model);
-      console.log(`[main] model set: ${providerId}/${model.model}`);
-    } catch (err) {
-      console.error(`[main] failed to set model: ${err}`);
-    }
-  }
   const store = new TaskStoreClient(runtime.controlPlaneUrl);
   const server = new A2AServer(port, runner, store, loadAgentCard(CONFIG_DIR, runtime.name));
 
   await server.start();
   console.log(`[main] A2A gRPC serving on :${port}`);
 
-  // Readiness on a separate port, per kagent's contract.
-  const { serve } = await import("bun");
-  const readiness = serve({
-    port: READINESS_PORT,
-    fetch(req) {
-      if (new URL(req.url).pathname === "/readyz") {
-        return new Response("ok\n");
+  if (model?.model) {
+    // The provider id matches the models.yml generated above. Starting omp
+    // can be slow; run it in the background and let the A2A server answer.
+    const providerId = `kagent-${model.providerName || "openai"}`;
+    void (async () => {
+      try {
+        await runner.ensureStarted();
+        await runner.setModel(providerId, model.model);
+        console.log(`[main] model set: ${providerId}/${model.model}`);
+      } catch (err) {
+        console.error(`[main] failed to set model: ${err}`);
       }
-      return new Response("not found", { status: 404 });
-    },
-  });
+    })();
+  }
 
   const shutdown = () => {
     console.log("[main] shutting down");
