@@ -51,7 +51,7 @@ export class OmpRunner {
   private disposed = false;
   private firstFrameSeen = false;
 
-  constructor(private opts: { agentDir: string; env?: Record<string, string>; cwd?: string }) {}
+  constructor(private opts: { agentDir: string; env?: Record<string, string>; cwd?: string; model?: string }) {}
 
   onEvent(listener: (event: RunnerEvent) => void): void {
     this.eventListener = listener;
@@ -85,6 +85,9 @@ export class OmpRunner {
     if (this.opts.cwd) mkdirSync(this.opts.cwd, { recursive: true });
     const args = ["--mode", "rpc", "--no-ui"];
     if (this.opts.cwd) args.push("--cwd", this.opts.cwd);
+    // Set the model at launch: the set_model RPC hangs in omp's model-registry
+    // background refresh inside the sandbox, so select the model up front.
+    if (this.opts.model) args.push("--model", this.opts.model);
     const env: Record<string, string> = {
       ...process.env,
       ...this.opts.env,

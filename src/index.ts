@@ -58,24 +58,24 @@ async function main(): Promise<void> {
   const env: Record<string, string> = {};
   if (systemPrompt) env.PI_APPEND_SYSTEM_PROMPT = systemPrompt;
 
-  const runner = new OmpRunner({ agentDir: ompDir, env, cwd: `${OMP_DATA_ROOT}/workspaces` });
+  // Select the model at launch via --model: the set_model RPC hangs in omp's
+  // model-registry background refresh inside the gVisor sandbox.
+  const modelSelector = model?.model ? `kagent-${model.providerName || "openai"}/${model.model}` : undefined;
+  const runner = new OmpRunner({ agentDir: ompDir, env, cwd: `${OMP_DATA_ROOT}/workspaces`, model: modelSelector });
   const store = new TaskStoreClient(runtime.controlPlaneUrl);
   const server = new A2AServer(port, runner, store, loadAgentCard(CONFIG_DIR, runtime.name));
 
   await server.start();
   console.log(`[main] A2A gRPC serving on :${port}`);
 
-  if (model?.model) {
-    // The provider id matches the models.yml generated above. Starting omp
-    // can be slow; run it in the background and let the A2A server answer.
-    const providerId = `kagent-${model.providerName || "openai"}`;
+  if (modelSelector) {
+    // Warm the omp child in the background; the A2A server answers meanwhile.
     void (async () => {
       try {
         await runner.ensureStarted();
-        await runner.setModel(providerId, model.model);
-        console.log(`[main] model set: ${providerId}/${model.model}`);
+        console.log(`[main] omp ready with model ${modelSelector}`);
       } catch (err) {
-        console.error(`[main] failed to set model: ${err}`);
+        console.error(`[main] failed to start omp: ${err}`);
       }
     })();
   }
