@@ -41,6 +41,17 @@ export interface TurnResult {
 const PI_CLI = process.env.PI_CLI ?? "/usr/local/bin/pi";
 const TURN_TIMEOUT_MS = Number(process.env.PI_TURN_TIMEOUT_MS ?? 15 * 60 * 1000);
 const READY_TIMEOUT_MS = Number(process.env.PI_READY_TIMEOUT_MS ?? 60_000);
+/**
+ * Extensions baked into the image live here (Dockerfile COPYs
+ * packages/pi/extensions → /app/packages/pi/extensions). Loaded with -e so
+ * they exist independently of the durable agent dir.
+ */
+const IMAGE_EXTENSIONS_DIR = process.env.PI_IMAGE_EXTENSIONS_DIR ?? "/app/packages/pi/extensions";
+
+/** Comma-separated env list -> trimmed non-empty entries. */
+function splitEnvList(raw: string | undefined): string[] {
+  return (raw ?? "").split(",").map(s => s.trim()).filter(Boolean);
+}
 
 interface Pending {
   resolve: (value: any) => void;
@@ -114,6 +125,20 @@ export class PiRunner {
     // The AgentTemplate system prompt: pi's only append mechanism is the
     // repeatable CLI flag (verified against 1.12.0; no env var exists).
     if (this.opts.appendSystemPrompt) args.push("--append-system-prompt", this.opts.appendSystemPrompt);
+    // Extensions (the pi plugin surface):
+    //  1. PI_EXTENSIONS env (comma-separated; from the Harness CR's spec.env)
+    //     — pi package sources (npm:..., git:..., or local paths).
+    //  2. The image's baked-in extension dir, if present.
+    // The durable agent dir's extensions/ (auto-discovered by pi) are a
+    // third source that needs no flag; PI_OFFLINE only gates pi.dev's own
+    // probes, so npm/git sources still install through the egress policy.
+    const extensionSources = (process.env.PI_EXTENSIONS ?? "")
+      .split(",").map(s => s.trim()).filter(Boolean);
+    if (existsSync(IMAGE_EXTENSIONS_DIR)) extensionSources.push(IMAGE_EXTENSIONS_DIR);
+    for (const source of extensionSources) args.push("-e", source);
+    // Skills / prompt templates can ride the same env pattern.
+    for (const skill of splitEnvList(process.env.PI_SKILLS)) args.push("--skill", skill);
+    for (const template of splitEnvList(process.env.PI_PROMPT_TEMPLATES)) args.push("--prompt-template", template);
     const env: Record<string, string> = {
       ...process.env,
       ...this.opts.env,
@@ -207,9 +232,62 @@ export class PiRunner {
       }
       return;
     }
+    if (frame.type === "extension_ui_request") {
+      this.handleExtensionUiRequest(frame);
+      return;
+    }
     // Session events: agent_*, turn_*, message_*, tool_execution_*,
     // compaction_*, auto_retry_*, queue_update, etc.
     this.eventListener?.(frame);
+  }
+
+  /**
+   * Headless answer policy for extension UI dialogs (RPC mode: ctx.hasUI is
+   * true, so an extension that calls ctx.ui.confirm() emits an
+   * extension_ui_request and BLOCKS until answered — nobody is watching this
+   * actor's stdin, so the runner answers on their behalf).
+   *
+   * - confirm: PI_EXTENSION_CONFIRM=allow|deny (default allow — the actor's
+   *   tools are already gated by kagent's egress policy and the AgentTemplate
+   *   trust model; extensions that gate dangerous ops should set deny).
+   * - select/input/editor: cancelled (the extension receives undefined and
+   *   must degrade; a dialog-demanding extension is unsuitable headless).
+   * - notify/setStatus/setWidget/setTitle/set_editor_text: logged, ignored.
+   *
+   * If a dialog carries its own timeout, pi auto-resolves client-side too;
+   * answering here is still faster and keeps the turn moving.
+   */
+  private handleExtensionUiRequest(frame: any): void {
+    const method = frame.method as string;
+    const id = frame.id as string;
+    const answer = (payload: Record<string, unknown>) => {
+      try {
+        this.proc?.stdin?.write(
+          JSON.stringify({ type: "extension_ui_response", id, ...payload }) + "\n",
+        );
+      } catch (err) {
+        console.error(`[pi] failed to answer extension ui request ${id}: ${err}`);
+      }
+    };
+    switch (method) {
+      case "confirm": {
+        const allow = (process.env.PI_EXTENSION_CONFIRM ?? "allow").toLowerCase() !== "deny";
+        console.log(`[pi] extension confirm "${frame.title ?? ""}" -> ${allow ? "confirmed" : "denied"} (headless policy)`);
+        answer({ confirmed: allow });
+        return;
+      }
+      case "select":
+      case "input":
+      case "editor":
+        console.log(`[pi] extension ${method} "${frame.title ?? ""}" -> cancelled (no headless user)`);
+        answer({ cancelled: true });
+        return;
+      default:
+        // notify / setStatus / setWidget / setTitle / set_editor_text:
+        // fire-and-forget; surface in the actor log for observability.
+        console.log(`[pi] extension ui ${method}: ${JSON.stringify(frame).slice(0, 200)}`);
+        return;
+    }
   }
 
   /** Send one command; resolve on its correlated response. */
