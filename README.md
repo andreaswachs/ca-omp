@@ -18,6 +18,9 @@ Benchmark: [BENCHMARK-3WAY.md](BENCHMARK-3WAY.md) — pi & OpenCode are
 ~2.5-4x faster than omp per cold turn; pi's warm-actor turns run ~8s
 end-to-end.
 
+Per-harness docs: [packages/pi/README.md](packages/pi/README.md) (pi,
+including its extension/plugin integration and headless-dialog policy).
+
 ## Shared core (`packages/core`)
 
 Everything the kagent BYO contract requires, written once:
