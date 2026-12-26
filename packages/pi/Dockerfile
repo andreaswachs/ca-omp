@@ -12,6 +12,12 @@ FROM node:24-bookworm-slim AS adapter
 
 WORKDIR /app
 COPY package.json package-lock.json* ./
+# Workspace manifests first: npm resolves workspaces before sources exist,
+# and the lockfile pins the hoisted layout.
+COPY packages/core/package.json packages/core/
+COPY packages/omp/package.json packages/omp/
+COPY packages/opencode/package.json packages/opencode/
+COPY packages/pi/package.json packages/pi/
 RUN npm install --no-audit --no-fund
 COPY packages/ packages/
 COPY proto/ proto/
