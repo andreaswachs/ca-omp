@@ -96,3 +96,34 @@ Spawn metrics print in the actor logs: `[main] pi ready in Xms`,
 pi: spawn→ready 0.22s, full turn 0.26-0.33s against a mock OpenAI provider —
 the fastest of the three harnesses to boot by an order of magnitude
 (OpenCode ~0.12s serve boot, then per-request costs; omp ~13s+ at 3 vCPU).
+
+
+## Same-day second run (this session, single-worker, post-restart window)
+
+Fresh sessions, sequential, settle gaps; all three answered correctly:
+
+| Harness | Round 1 | Round 2 |
+|---|---|---|
+| pi | 23.9s | 11.5s |
+| OpenCode | 21.7s | 18.2s |
+| omp | 58.4s | 47.2s |
+
+pi warm-actor turns (back-to-back on a living actor, restore amortized):
+**8.0-8.8s end-to-end**, including a cross-checkpoint memory probe
+(LYCHEE: 50s first turn on a fresh actor, 16s recall after restore).
+These samples ran while the cluster was partially loaded (golden-snapshot
+rebuild churn after image bumps), which raises all absolute numbers
+relative to the quiet window above — the harness ORDERING is unchanged.
+
+## Reproducing
+
+```sh
+S=$(kagent agent session create --agent <agent> ...)
+time kagent agent invoke --session "$S" --task "Say exactly: BENCH"
+```
+
+Wait ~40s between samples (checkpoint settle). Worker pool at 1 replica
+during measurement; `kubectl rollout restart deployment/kagent-default
+-n kagent` clears dispatch wedges (FailedPrecondition storm) after scale
+events. Extract per-run digests from the build-push-action log, not the
+moving `:main` tag.
