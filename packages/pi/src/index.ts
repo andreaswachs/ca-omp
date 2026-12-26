@@ -55,10 +55,6 @@ async function main(): Promise<void> {
   }
 
   const systemPrompt = config.agent?.instruction || config.agent?.description || "";
-  const env: Record<string, string> = {};
-  if (systemPrompt) {
-    env.PI_APPEND_SYSTEM_PROMPT = systemPrompt;
-  }
 
   // One child, pinned to the kagent session's context: the identity file's
   // session UUID IS the A2A context this actor serves, so the child resumes
@@ -69,9 +65,13 @@ async function main(): Promise<void> {
     agentDir,
     sessionDir,
     cwd: workspaces,
-    env,
     sessionId,
     model: model?.model ? { provider: `kagent-${model.providerName || "openai"}`, id: model.model } : undefined,
+    // pi takes the AgentTemplate system prompt as the repeatable CLI flag
+    // --append-system-prompt; there is no env var for it (PI_APPEND_SYSTEM_
+    // PROMPT is omp-only). Passed as an argv value, so multiline prompts
+    // need no shell quoting.
+    ...(systemPrompt ? { appendSystemPrompt: systemPrompt } : {}),
   });
   const server = new A2AServer(port, runner, store, loadAgentCard(CONFIG_DIR, runtime.name));
 

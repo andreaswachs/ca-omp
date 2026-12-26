@@ -61,7 +61,7 @@ export function buildModelsJson(model: ModelLike): string {
   return JSON.stringify(doc, null, 2);
 }
 
-/** settings.json for the agent dir: no idle cache warming in a checkpointed actor. */
+/** settings.json for the agent dir: headless/actor profile. */
 export function buildSettingsJson(): string {
   return JSON.stringify(
     {
@@ -69,6 +69,10 @@ export function buildSettingsJson(): string {
       // A checkpointed actor never idles long enough for cache warming to
       // pay off; the extra provider calls are pure cost per restore.
       cacheWarming: "off",
+      // RPC mode cannot show the trust prompt; make skipping protected
+      // project resources explicit rather than relying on the "ask" default.
+      // The actor's workspaces hold no project .pi resources anyway.
+      defaultProjectTrust: "never",
     },
     null,
     2,

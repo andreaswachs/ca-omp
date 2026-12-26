@@ -67,7 +67,7 @@ export class PiRunner {
   private starting: Promise<void> | null = null;
   private disposed = false;
 
-  constructor(private opts: { agentDir: string; sessionDir: string; cwd?: string; env?: Record<string, string>; model?: { provider: string; id: string }; sessionId?: string }) {}
+  constructor(private opts: { agentDir: string; sessionDir: string; cwd?: string; env?: Record<string, string>; model?: { provider: string; id: string }; sessionId?: string; appendSystemPrompt?: string }) {}
 
   isReady(): boolean {
     return this.ready;
@@ -111,12 +111,19 @@ export class PiRunner {
     // may race the model registry, and --provider + --model is the
     // documented way to pin one provider's model unambiguously.
     if (this.opts.model) args.push("--provider", this.opts.model.provider, "--model", this.opts.model.id);
+    // The AgentTemplate system prompt: pi's only append mechanism is the
+    // repeatable CLI flag (verified against 1.12.0; no env var exists).
+    if (this.opts.appendSystemPrompt) args.push("--append-system-prompt", this.opts.appendSystemPrompt);
     const env: Record<string, string> = {
       ...process.env,
       ...this.opts.env,
       PI_CODING_AGENT_DIR: this.opts.agentDir,
       // No pi.dev version checks or model-catalog refreshes in the actor.
       PI_OFFLINE: "1",
+      // The gVisor actor may run as a non-root uid with an unusable HOME;
+      // pi writes nothing to HOME with PI_CODING_AGENT_DIR set, but a /data
+      // path keeps any straggler lookup off a read-only or shared home.
+      HOME: this.opts.agentDir,
     };
     let proc: ReturnType<typeof spawn>;
     try {
