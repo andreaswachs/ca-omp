@@ -148,6 +148,10 @@ export function buildOpenCodeConfig(
         type: "remote",
         url: server.url,
         ...(Object.keys(server.headers).length ? { headers: server.headers } : {}),
+        // Declare the server's tools to the model directly instead of routing
+        // them through Code Mode (OpenCode's default): the BYOA contract
+        // expects the AgentTemplate's bound tools to be first-class tools.
+        codemode: false,
       };
     }
     doc.mcp = { servers };

@@ -14,8 +14,8 @@ kagent conditions (same model, same actor quota, same gVisor cluster).
 | `packages/opencode` | [OpenCode](https://opencode.ai) v2.6.7 | localhost HTTP server child | `ghcr.io/andreaswachs/byoh-opencode` |
 | `packages/pi` | [pi](https://pi.dev) 1.12.0 | stdio RPC child | `ghcr.io/andreaswachs/byoh-pi` |
 
-Benchmark: `packages/opencode/BENCHMARK.md` (OpenCode ~2.7x faster than omp
-per cold turn; pi numbers pending its first deploy).
+Benchmark: [BENCHMARK.md](BENCHMARK.md) — pi & OpenCode are ~2.5-4x faster
+than omp per cold turn; pi's warm-actor turns run ~8s end-to-end.
 
 ## Shared core (`packages/core`)
 
