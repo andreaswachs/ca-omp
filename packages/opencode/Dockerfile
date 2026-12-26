@@ -6,11 +6,13 @@
 # Base: oven/bun (Bun 1.4.x) on debian bookworm, ARM64 (the homelab cluster is
 # aarch64). The OpenCode binary ships as a per-platform tarball; the
 # linux-arm64 release asset runs on debian via its bundled runtime.
-FROM oven/bun:1.4-debian AS adapter
+# Build deps with npm (classic hoisting into root node_modules; Bun's
+# isolated layout breaks when COPY relocates the tree) — see packages/pi.
+FROM node:24-bookworm-slim AS adapter
 
 WORKDIR /app
-COPY package.json bun.lock* ./
-RUN npm install
+COPY package.json package-lock.json* ./
+RUN npm install --no-audit --no-fund
 COPY packages/ packages/
 COPY proto/ proto/
 

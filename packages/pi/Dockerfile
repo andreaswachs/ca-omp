@@ -6,11 +6,13 @@
 # Base: node:24-bookworm-slim, ARM64 (pi's own container guidance), with the
 # adapter served by Bun. pi runs under Node (its documented runtime) — its
 # bundle boots faster there than under Bun.
-FROM oven/bun:1.4-debian AS adapter
+# Build deps with npm (classic hoisting into root node_modules; Bun's
+# isolated layout breaks when COPY relocates the tree).
+FROM node:24-bookworm-slim AS adapter
 
 WORKDIR /app
-COPY package.json bun.lock* ./
-RUN npm install
+COPY package.json package-lock.json* ./
+RUN npm install --no-audit --no-fund
 COPY packages/ packages/
 COPY proto/ proto/
 

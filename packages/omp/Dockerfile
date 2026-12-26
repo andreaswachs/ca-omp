@@ -6,11 +6,13 @@
 # Base: oven/bun (Bun 1.4.x) on debian bookworm, ARM64 (the homelab cluster is
 # aarch64). omp installs from npm as @oh-my-pi/pi-coding-agent with its
 # linux-arm64 natives prebuilt — no Rust toolchain in the image.
-FROM oven/bun:1.4-debian AS adapter
+# Build deps with npm (classic hoisting into root node_modules; Bun's
+# isolated layout breaks when COPY relocates the tree) — see packages/pi.
+FROM node:24-bookworm-slim AS adapter
 
 WORKDIR /app
-COPY package.json bun.lock* ./
-RUN npm install
+COPY package.json package-lock.json* ./
+RUN npm install --no-audit --no-fund
 COPY packages/ packages/
 COPY proto/ proto/
 
