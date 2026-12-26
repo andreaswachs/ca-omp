@@ -11,8 +11,8 @@ kagent conditions (same model, same actor quota, same gVisor cluster).
 | Package | Harness | Interface | Image |
 |---|---|---|---|
 | `packages/omp` | [omp (Oh My Pi)](https://github.com/can1357/oh-my-pi) 19.8.14 | stdio RPC child | `ghcr.io/andreaswachs/ca-omp` |
-| `packages/opencode` | [OpenCode](https://opencode.ai) v2.6.7 | localhost HTTP server child | `ghcr.io/andreaswachs/ca-opencode` |
-| `packages/pi` | [pi](https://pi.dev) 1.12.0 | stdio RPC child | `ghcr.io/andreaswachs/ca-pi` |
+| `packages/opencode` | [OpenCode](https://opencode.ai) v2.6.7 | localhost HTTP server child | `ghcr.io/andreaswachs/byoh-opencode` |
+| `packages/pi` | [pi](https://pi.dev) 1.12.0 | stdio RPC child | `ghcr.io/andreaswachs/byoh-pi` |
 
 Benchmark: `packages/opencode/BENCHMARK.md` (OpenCode ~2.7x faster than omp
 per cold turn; pi numbers pending its first deploy).

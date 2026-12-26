@@ -1,7 +1,7 @@
 # kagent BYO harness for ca-pi: runs the pi (pi.dev) agent behind A2A.
 #
 # Image pinned by digest; bump with:
-#   docker buildx imagetools inspect ghcr.io/andreaswachs/ca-pi:main --raw | jq -r .manifests[0].digest
+#   docker buildx imagetools inspect ghcr.io/andreaswachs/byoh-pi:main --raw | jq -r .manifests[0].digest
 apiVersion: api.kagent.dev/v1alpha3
 kind: Harness
 metadata:
@@ -10,7 +10,7 @@ metadata:
 spec:
   byo: {}
   workload:
-    image: ghcr.io/andreaswachs/ca-pi@sha256:PENDING
+    image: ghcr.io/andreaswachs/byoh-pi@sha256:PENDING
     command: ["bun", "run", "src/index.ts"]
   substrate:
     workerPoolRef:

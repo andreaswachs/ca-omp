@@ -25,11 +25,8 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 # Bun for the adapter process (small, fast startup) + pi CLI (pinned).
-RUN curl -fsSL https://bun.sh/install | bash \
- && mv /root/.bun/bin/bun /usr/local/bin/bun \
- && rm -rf /root/.bun
-RUN npm install -g --ignore-scripts @earendil-works/pi-coding-agent@1.12.0 \
- && test -x "$(npm root -g)/@earendil-works/pi-coding-agent/dist/bundle/cli.js"
+RUN npm install -g --ignore-scripts bun@latest @earendil-works/pi-coding-agent@1.12.0
+RUN test -x /usr/local/bin/bun && bun --version
 # A stable bin path for the runner's spawn.
 RUN ln -sf "$(npm root -g)/@earendil-works/pi-coding-agent/dist/bundle/cli.js" /usr/local/bin/pi \
  && pi --version

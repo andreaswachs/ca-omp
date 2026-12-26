@@ -22,9 +22,12 @@ jobs:
           - package: omp
             image: andreaswachs/ca-omp
           - package: opencode
-            image: andreaswachs/ca-opencode
+            # byoh-* packages are owned by this repo (GHCR package access is
+            # per-repo; the legacy ca-opencode package belongs to its old
+            # repo and can't be granted via the API).
+            image: andreaswachs/byoh-opencode
           - package: pi
-            image: andreaswachs/ca-pi
+            image: andreaswachs/byoh-pi
     steps:
       - uses: actions/checkout@v4
 
