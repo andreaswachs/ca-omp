@@ -221,7 +221,11 @@ function parseMcpServers(agent: Record<string, unknown>): McpServer[] {
 /** A DNS-ish server name from a URL host (matches pi/omp/OpenCode naming rules). */
 function nameFromUrl(url: string, fallback: string): string {
   try {
-    const host = new URL(url).hostname.replace(/[^a-zA-Z0-9-_]/g, "-");
+    // First DNS label only ("github-command-server" from
+    // github-command-server.github-command-server.svc.cluster.local): the
+    // name rides in tool names (mcp__<server>__<tool>), where long names
+    // collide with provider name limits and get hashed.
+    const host = new URL(url).hostname.split(".")[0].replace(/[^a-zA-Z0-9-_]/g, "-");
     return host || fallback;
   } catch {
     return fallback;
