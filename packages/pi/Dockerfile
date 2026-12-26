@@ -24,9 +24,12 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends git ca-certificates ripgrep \
  && rm -rf /var/lib/apt/lists/*
 
-# Bun for the adapter process (small, fast startup) + pi CLI (pinned).
-RUN npm install -g --ignore-scripts bun@latest @earendil-works/pi-coding-agent@1.12.0
+# Bun for the adapter process (small, fast startup). Its postinstall
+# downloads the platform binary, so no --ignore-scripts here.
+RUN npm install -g bun@latest
 RUN test -x /usr/local/bin/bun && bun --version
+# pi CLI (pinned). No postinstall scripts needed.
+RUN npm install -g --ignore-scripts @earendil-works/pi-coding-agent@1.12.0
 # A stable bin path for the runner's spawn.
 RUN ln -sf "$(npm root -g)/@earendil-works/pi-coding-agent/dist/bundle/cli.js" /usr/local/bin/pi \
  && pi --version
