@@ -10,7 +10,7 @@ FROM oven/bun:1.4-debian AS adapter
 
 WORKDIR /app
 COPY package.json bun.lock* ./
-RUN bun install
+RUN npm install
 COPY packages/ packages/
 COPY proto/ proto/
 
