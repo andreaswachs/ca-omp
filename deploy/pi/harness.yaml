@@ -10,7 +10,7 @@ metadata:
 spec:
   byo: {}
   workload:
-    image: ghcr.io/andreaswachs/byoh-pi@sha256:e49e8433ff2071c5813199bbe854f98710389ef0fd7698edb6133d01c42805fd
+    image: ghcr.io/andreaswachs/byoh-pi@sha256:37dba12f257fc248bb69e9a7f5797e68f9e1b03adbbc6f8c53cf6701aae821dd
     command: ["bun", "run", "src/index.ts"]
   substrate:
     workerPoolRef:
@@ -30,6 +30,11 @@ spec:
     analysis, refactoring, debugging, and software engineering tasks.
   modelConfig:
     name: corti-s1-mini-beta
+  tools:
+  - mcp:
+      server:
+        kind: RemoteMCPServer
+        name: github-command-server
   systemPrompt: |
     You are a capable AI coding assistant running via the pi harness.
     You have access to tools for reading and writing files, running bash
