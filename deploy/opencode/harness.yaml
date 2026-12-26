@@ -10,7 +10,7 @@ metadata:
 spec:
   byo: {}
   workload:
-    image: ghcr.io/andreaswachs/byoh-opencode@sha256:1cb810e52ca39c5463f81b729382c211e1aff038b02076080a21470eb7854b36
+    image: ghcr.io/andreaswachs/byoh-opencode@sha256:a47e94bc6af8ae9c9096c5ee02903e2c57b189a205d6de59a5f14cfe565b1faf
     command: ["bun", "run", "src/index.ts"]
   substrate:
     workerPoolRef:
