@@ -12,6 +12,7 @@ import { spawn } from "child_process";
 import { createInterface } from "readline";
 import { mkdirSync, writeFileSync, existsSync } from "fs";
 import { join } from "path";
+import { ompSessionIdForContext } from "./sessions";
 
 export interface RunnerEvent {
   type: string;
@@ -369,12 +370,14 @@ export class OmpRunner {
   }
 
   /**
-   * Attach to the omp session with the given id. Creates it when no saved
-   * session carries the id (a fresh kagent conversation), or switches to the
-   * saved transcript (a resumed/restarted actor, or a follow-up message).
+   * HarnessRunner.prepare: attach to the omp session for the given A2A
+   * context. Creates it when no saved session carries the id (a fresh
+   * kagent conversation), or switches to the saved transcript (a resumed/
+   * restarted actor, or a follow-up message).
    */
-  async attachSession(sessionId: string): Promise<void> {
+  async prepare(contextId: string): Promise<void> {
     await this.ensureStarted();
+    const sessionId = ompSessionIdForContext(contextId);
     try {
       const res = await this.send({ type: "new_session", sessionId }, 30_000);
       if (res?.success) return;

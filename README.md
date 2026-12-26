@@ -1,70 +1,70 @@
-# ca-omp — omp (Oh My Pi) BYO adapter for kagent
+# kagent-byoh — Bring-Your-Own-Harness adapters for kagent
 
-A [kagent](https://kagent.dev) **Bring-Your-Own-Agent (BYOA)** adapter that runs the
-[`omp`](https://github.com/can1357/oh-my-pi) coding agent harness inside an Agent
-Substrate actor and serves it over the A2A gRPC contract kagent requires.
+A monorepo of [kagent](https://kagent.dev) **Bring-Your-Own-Agent (BYOA/BYOH)**
+adapters: one shared wire-contract core, one package per coding-agent harness.
+Each package builds its own container image, deployable side by side as kagent
+Harnesses — built to measure and compare harness performance under identical
+kagent conditions (same model, same actor quota, same gVisor cluster).
 
-## What it does
+## Harnesses
 
-kagent's `byo` harness runs an arbitrary container image and talks to it over A2A
-(`lf.a2a.v1.A2AService` on port 80, gRPC; readiness on `:8081/readyz`). This repo
-is that container image, built with BunJS:
+| Package | Harness | Interface | Image |
+|---|---|---|---|
+| `packages/omp` | [omp (Oh My Pi)](https://github.com/can1357/oh-my-pi) 19.8.14 | stdio RPC child | `ghcr.io/andreaswachs/ca-omp` |
+| `packages/opencode` | [OpenCode](https://opencode.ai) v2.6.7 | localhost HTTP server child | `ghcr.io/andreaswachs/ca-opencode` |
+| `packages/pi` | [pi](https://pi.dev) 1.12.0 | stdio RPC child | `ghcr.io/andreaswachs/ca-pi` |
 
-- **A2A gRPC server** (`src/server.ts`) — implements `SendMessage`,
-  `SendStreamingMessage`, `GetTask`, `CancelTask` over `@grpc/grpc-js`, mirroring
-  the event semantics of kagent's Go helper (submitted task → working status →
-  artifact updates → completed status).
-- **Task store client** (`src/taskstore.ts`) — persists every task transition to
-  kagent's private `kagent.runtime.v1.TaskStoreService` (CreateTask/UpdateTask/
-  SettleTask) with the gateway's dispatch fence, exactly like the Go/Python
-  helpers do; the kagent gateway reads task results back from its own database,
-  so this reporting is mandatory.
-- **Bootstrap** (`src/bootstrap.ts`) — fetches the revision's immutable config
-  bundle from `KAGENT_BOOTSTRAP_JSON`, verifies the SHA-256 digest, caches it at
-  `/data/kagent/bootstrap/bundle.pb`, and writes `/config/config.json` +
-  `/config/agent-card.json` (protojson wire format from kagent's controller).
-- **omp runner** (`src/runner.ts`) — drives one `omp --mode rpc` child process
-  (the RPC JSONL protocol from `docs/rpc.md`) per conversation, mapping agent
-  events to A2A artifact updates. The kagent session identity (`/run/kagent/
-  identity/name`) selects the omp working directory under `/data`, so an agent
-  conversation keeps both its workspace and its omp session transcript across
-  turns, including across actor suspend/resume snapshots.
-- **Config translation** (`src/config.ts`) — reads kagent's AgentTemplate
-  (system prompt, model, tools) out of the bootstrap bundle and configures omp
-  via a generated `models.yml` custom provider: the ModelConfig's base URL and
-  API key env var (kagent injects `OPENAI_API_KEY` etc. with a placeholder the
-  egress gateway replaces with the real credential at the MITM proxy).
+Benchmark: `packages/opencode/BENCHMARK.md` (OpenCode ~2.7x faster than omp
+per cold turn; pi numbers pending its first deploy).
 
-## Layout
+## Shared core (`packages/core`)
+
+Everything the kagent BYO contract requires, written once:
+
+- **A2A gRPC server** (`server.ts`) — `lf.a2a.v1.A2AService` on :80
+  (SendMessage / SendStreamingMessage / GetTask / CancelTask), mirroring
+  kagent's Go helper's event semantics (submitted → working → artifact →
+  completed, settled). Harness-agnostic: packages implement the
+  `HarnessRunner` interface (`prepare(sessionId)` + `turn(message)`).
+- **Task store client** (`taskstore.ts`) — persists every task transition to
+  `kagent.runtime.v1.TaskStoreService` with the gateway's dispatch fence.
+- **Bootstrap** (`bootstrap.ts`) — fetches/verifies/caches the
+  `KAGENT_BOOTSTRAP_JSON` bundle, writes `/config/config.json` +
+  `/config/agent-card.json`.
+- **ADKConfig parser** (`config.ts`) — kagent's compiled agent config: model
+  provider, system prompt, MCP server bindings.
+
+## Per-package layout
 
 ```
-src/
-  index.ts        entrypoint: bootstrap, readiness, A2A server, omp session pool
-  server.ts       A2A gRPC service over @grpc/grpc-js
-  taskstore.ts    kagent runtime.v1.TaskStoreService client (persistence)
-  bootstrap.ts    KAGENT_BOOTSTRAP_JSON bundle fetch + /config materialization
-  config.ts       ADKConfig/agent-card parsing (protojson shapes)
-  runner.ts       omp RPC child process driver (RpcClient JSONL protocol)
-  sessions.ts     kagent session <-> omp session directory mapping
-proto/
-  a2a.proto       lf.a2a.v1.A2AService (a2a-go v2.7.0 wire spec)
-  task_store.proto kagent.runtime.v1.TaskStoreService
-  bootstrap.proto kagent.runtime.v1.BootstrapService
-Dockerfile        linux/arm64 image with omp + Bun runtime
-deploy/
-  harness.yaml    byo Harness + AgentTemplate + Agent for the homelab cluster
+packages/<harness>/
+  src/index.ts        entrypoint: bootstrap, config, readiness :8081, A2A :80
+  src/runner.ts      the harness child + HarnessRunner implementation
+  src/<harness>-config.ts / models-config.ts   kagent ModelConfig -> harness config
+  src/sessions.ts     context -> session mapping, /data dirs
+  Dockerfile          (built from the monorepo root)
+deploy/<harness>/harness.yaml   Harness + AgentTemplate + Agent manifests
 ```
 
-## Deploy
-
-Push to GHCR, then apply `deploy/harness.yaml` in the kagent namespace (see the
-file for image pinning by digest). The homelab runs kagent 1.0.1 / Substrate
-1.0.0 with the `kagent-default` worker pool and gVisor sandbox class.
+Durable state lives under the actor's `/data` (harness agent dir + sessions),
+so conversations survive Substrate's per-turn actor checkpoint/restore.
 
 ## Development
 
-```bash
+```sh
 bun install
-bun test          # unit tests (no cluster needed)
-bun run src/index.ts   # local run; expects /config/config.json or KAGENT_BOOTSTRAP_JSON
+bun run packages/<harness>/src/index.ts   # dev mode without KAGENT_BOOTSTRAP_JSON
+bun test packages/core
 ```
+
+CI (push to main) builds all three images for linux/arm64 (the homelab cluster
+is aarch64) and pushes them to GHCR under their own names; each
+`deploy/<harness>/harness.yaml` pins its image by digest.
+
+## Deploying a new harness
+
+1. Add `packages/<name>/` implementing `HarnessRunner` (see
+   `packages/core/src/server.ts` for the interface) + a Dockerfile.
+2. Add the matrix entry in `.github/workflows/build.yml`.
+3. `deploy/<name>/harness.yaml`: Harness + AgentTemplate + Agent
+   (`kubectl apply -f deploy/<name>/harness.yaml` after pinning the digest).

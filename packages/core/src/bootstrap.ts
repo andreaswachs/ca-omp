@@ -13,6 +13,21 @@ import { createHash } from "crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync, chmodSync } from "fs";
 import { dirname, join } from "path";
 
+/** Locate the monorepo's proto directory from core/src, whatever the
+ *  runtime module layout (dev: <root>/packages/core/src; image: /app/packages/core/src). */
+function protoDir(): string {
+  const { existsSync } = require("fs");
+  const { join } = require("path");
+  let dir = import.meta.dir;
+  for (let i = 0; i < 6; i++) {
+    const candidate = join(dir, "proto");
+    if (existsSync(join(candidate, "a2a.proto"))) return candidate;
+    dir = join(dir, "..");
+  }
+  throw new Error("proto directory not found from " + import.meta.dir);
+}
+
+
 export interface BootstrapDescriptor {
   format_version: number;
   control_plane_url: string;
@@ -35,13 +50,13 @@ const MAX_BUNDLE_BYTES = 256 * 1024 + 1024;
 function loadBootstrapProto(): grpc.LoadObjectDefinition {
   // a2a.proto's package is referenced by task_store.proto; both share the
   // proto directory. bootstrap.proto is standalone.
-  const def = protoLoader.loadSync(join(import.meta.dir, "../proto/bootstrap.proto"), {
+  const def = protoLoader.loadSync(join(protoDir(), "bootstrap.proto"), {
     keepCase: true,
     longs: Number,
     enums: Number,
     defaults: true,
     oneofs: true,
-    includeDirs: [join(import.meta.dir, "../proto")],
+    includeDirs: [protoDir()],
   });
   return grpc.loadPackageDefinition(def) as unknown as grpc.LoadObjectDefinition;
 }

@@ -1,17 +1,17 @@
-# ca-omp: kagent BYO adapter wrapping the omp (Oh My Pi) harness.
+# omp adapter: kagent BYO harness wrapping the omp (Oh My Pi) agent.
+#
+# Built from the monorepo root so the shared core and protos are in context:
+#   docker buildx build --platform linux/arm64 -f packages/omp/Dockerfile .
 #
 # Base: oven/bun (Bun 1.4.x) on debian bookworm, ARM64 (the homelab cluster is
 # aarch64). omp installs from npm as @oh-my-pi/pi-coding-agent with its
 # linux-arm64 natives prebuilt — no Rust toolchain in the image.
-#
-# Build (multi-arch not needed; cluster is arm64-only):
-#   docker buildx build --platform linux/arm64 -t ghcr.io/andreaswachs/ca-omp:latest --push .
 FROM oven/bun:1.4-debian AS adapter
 
 WORKDIR /app
 COPY package.json bun.lock* ./
-RUN bun install --frozen-lockfile
-COPY src/ src/
+RUN bun install
+COPY packages/ packages/
 COPY proto/ proto/
 
 FROM oven/bun:1.4-debian
@@ -35,8 +35,7 @@ RUN test -x /usr/local/bin/omp || (echo "omp bin missing" && exit 1)
 
 WORKDIR /app
 COPY --from=adapter /app/node_modules/ node_modules/
-COPY --from=adapter /app/package.json ./
-COPY --from=adapter /app/src/ src/
+COPY --from=adapter /app/packages/ packages/
 COPY --from=adapter /app/proto/ proto/
 
 # kagent mounts the durable volume at /data; the gVisor sandbox runs the
@@ -47,4 +46,5 @@ RUN mkdir -p /data /config /app/workspaces
 # dials the agent on :80 over gRPC.
 EXPOSE 80 8081
 
+WORKDIR /app/packages/omp
 ENTRYPOINT ["bun", "run", "src/index.ts"]

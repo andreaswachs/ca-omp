@@ -1,0 +1,51 @@
+# kagent BYO harness for ca-pi: runs the pi (pi.dev) agent behind A2A.
+#
+# Image pinned by digest; bump with:
+#   docker buildx imagetools inspect ghcr.io/andreaswachs/ca-pi:main --raw | jq -r .manifests[0].digest
+apiVersion: api.kagent.dev/v1alpha3
+kind: Harness
+metadata:
+  name: ca-pi
+  namespace: kagent
+spec:
+  byo: {}
+  workload:
+    image: ghcr.io/andreaswachs/ca-pi@sha256:PENDING
+    command: ["bun", "run", "src/index.ts"]
+  substrate:
+    workerPoolRef:
+      name: kagent-default
+    snapshotPolicy:
+      location: s3://kagent-snapshots/kagent/
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: AgentTemplate
+metadata:
+  name: pi-coding-agent
+  namespace: kagent
+spec:
+  description: >-
+    An AI coding agent powered by pi (pi.dev) with full tool access:
+    file editing, bash execution, and more. Use this agent for code
+    analysis, refactoring, debugging, and software engineering tasks.
+  modelConfig:
+    name: corti-s1-mini-beta
+  systemPrompt: |
+    You are a capable AI coding assistant running via the pi harness.
+    You have access to tools for reading and writing files, running bash
+    commands, and more. Use them to help the user with software
+    engineering tasks. Be concise and direct.
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata:
+  name: pi-coding-agent
+  namespace: kagent
+spec:
+  template:
+    ref:
+      name: pi-coding-agent
+  harnessRef:
+    name: ca-pi
+  egressPolicyRefs:
+    - name: corti

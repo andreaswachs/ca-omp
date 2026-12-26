@@ -13,6 +13,21 @@ import * as protoLoader from "@grpc/proto-loader";
 import { readFileSync, existsSync } from "fs";
 import { join } from "path";
 
+/** Locate the monorepo's proto directory from core/src, whatever the
+ *  runtime module layout (dev: <root>/packages/core/src; image: /app/packages/core/src). */
+function protoDir(): string {
+  const { existsSync } = require("fs");
+  const { join } = require("path");
+  let dir = import.meta.dir;
+  for (let i = 0; i < 6; i++) {
+    const candidate = join(dir, "proto");
+    if (existsSync(join(candidate, "a2a.proto"))) return candidate;
+    dir = join(dir, "..");
+  }
+  throw new Error("proto directory not found from " + import.meta.dir);
+}
+
+
 const IDENTITY_PATH = process.env.KAGENT_IDENTITY_PATH ?? "/run/kagent/identity/name";
 const MAX_MESSAGE_BYTES = 16 << 20;
 
@@ -32,13 +47,13 @@ export class TaskStoreClient {
   constructor(controlPlaneUrl: string) {
     // grpc-js wants host:port; kagent delivers an http:// URL.
     const target = controlPlaneUrl.replace(/^https?:\/\//, "");
-    const def = protoLoader.loadSync(join(import.meta.dir, "../proto/task_store.proto"), {
+    const def = protoLoader.loadSync(join(protoDir(), "task_store.proto"), {
       keepCase: true,
       longs: Number,
       enums: Number,
       defaults: true,
       oneofs: true,
-      includeDirs: [join(import.meta.dir, "../proto")],
+      includeDirs: [protoDir()],
     });
     const pkg = grpc.loadPackageDefinition(def) as any;
     const service = pkg.kagent?.runtime?.v1?.TaskStoreService;

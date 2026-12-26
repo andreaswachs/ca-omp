@@ -3,13 +3,41 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "ca-omp",
+      "name": "kagent-byoh",
+      "devDependencies": {
+        "@types/bun": "^1.5.0",
+      },
+    },
+    "packages/core": {
+      "name": "@kagent-byoh/core",
+      "version": "0.1.0",
       "dependencies": {
         "@grpc/grpc-js": "^1.14.7",
         "@grpc/proto-loader": "^0.8.1",
       },
-      "devDependencies": {
-        "@types/bun": "^1.5.0",
+    },
+    "packages/omp": {
+      "name": "@kagent-byoh/omp",
+      "version": "0.1.0",
+      "dependencies": {
+        "@grpc/grpc-js": "^1.14.7",
+        "@grpc/proto-loader": "^0.8.1",
+      },
+    },
+    "packages/opencode": {
+      "name": "@kagent-byoh/opencode",
+      "version": "0.1.0",
+      "dependencies": {
+        "@grpc/grpc-js": "^1.14.7",
+        "@grpc/proto-loader": "^0.8.1",
+      },
+    },
+    "packages/pi": {
+      "name": "@kagent-byoh/pi",
+      "version": "0.1.0",
+      "dependencies": {
+        "@grpc/grpc-js": "^1.14.7",
+        "@grpc/proto-loader": "^0.8.1",
       },
     },
   },
@@ -22,6 +50,14 @@
     "@grpc/proto-loader": ["@grpc/proto-loader@0.8.1", "", { "dependencies": { "lodash.camelcase": "^4.3.0", "long": "^5.0.0", "protobufjs": "^7.5.5", "yargs": "^17.7.2" }, "bin": { "proto-loader-gen-types": "build/bin/proto-loader-gen-types.js" } }, "sha512-wtF6h+DY6M3YaDBPAmvuuA6jV8Sif9MjtOI5euKFWRgCDl5PeDpPsHR9u2l6St5ceY8AZgoNDww5+HvEsXFsGg=="],
 
     "@js-sdsl/ordered-map": ["@js-sdsl/ordered-map@4.4.2", "", {}, "sha512-iUKgm52T8HOE/makSxjqoWhe95ZJA1/G1sYsGev2JDKUSS14KAgg1LHb+Ba+IPow0xflbnSkOsZcO08C7w1gYw=="],
+
+    "@kagent-byoh/core": ["@kagent-byoh/core@workspace:packages/core"],
+
+    "@kagent-byoh/omp": ["@kagent-byoh/omp@workspace:packages/omp"],
+
+    "@kagent-byoh/opencode": ["@kagent-byoh/opencode@workspace:packages/opencode"],
+
+    "@kagent-byoh/pi": ["@kagent-byoh/pi@workspace:packages/pi"],
 
     "@protobufjs/aspromise": ["@protobufjs/aspromise@1.1.2", "", {}, "sha512-j+gKExEuLmKwvz3OgROXtrJ2UG2x8Ch2YZUxahh+s1F2HZ+wAceUNLkvy6zKCPVRkU++ZWQrdxsUeQXmcg4uoQ=="],
 

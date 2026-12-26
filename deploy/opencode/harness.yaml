@@ -1,0 +1,51 @@
+# kagent BYO harness for ca-opencode: runs the OpenCode agent behind A2A.
+#
+# Image pinned by digest; bump with:
+#   docker buildx imagetools inspect ghcr.io/andreaswachs/ca-opencode:main --raw | jq -r .manifests[0].digest
+apiVersion: api.kagent.dev/v1alpha3
+kind: Harness
+metadata:
+  name: ca-opencode
+  namespace: kagent
+spec:
+  byo: {}
+  workload:
+    image: ghcr.io/andreaswachs/ca-opencode@sha256:a62e76b456c350f38964342edd7ad9c328530d96a3a5f3aa0a80c3535c0c8918
+    command: ["bun", "run", "src/index.ts"]
+  substrate:
+    workerPoolRef:
+      name: kagent-default
+    snapshotPolicy:
+      location: s3://kagent-snapshots/kagent/
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: AgentTemplate
+metadata:
+  name: opencode-coding-agent
+  namespace: kagent
+spec:
+  description: >-
+    An AI coding agent powered by OpenCode with full tool access:
+    file editing, bash execution, web search, and more. Use this agent for
+    code analysis, refactoring, debugging, and software engineering tasks.
+  modelConfig:
+    name: corti-s1-mini-beta
+  systemPrompt: |
+    You are a capable AI coding assistant running via the OpenCode harness.
+    You have access to tools for reading and writing files, running bash commands,
+    searching the web, and more. Use them to help the user with software
+    engineering tasks. Be concise and direct.
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata:
+  name: opencode-coding-agent
+  namespace: kagent
+spec:
+  template:
+    ref:
+      name: opencode-coding-agent
+  harnessRef:
+    name: ca-opencode
+  egressPolicyRefs:
+    - name: corti

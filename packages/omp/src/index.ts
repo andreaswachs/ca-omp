@@ -2,13 +2,15 @@
  * ca-omp entrypoint: materialize the kagent config, configure omp, serve
  * A2A on :80 (gRPC) and readiness on :8081/readyz.
  */
-import { A2AServer } from "./server";
-import { TaskStoreClient } from "./taskstore";
-import { materializeFromBootstrap } from "./bootstrap";
-import { parseADKConfig } from "./config";
+import { A2AServer } from "../../core/src/server";
+import { TaskStoreClient } from "../../core/src/taskstore";
+import { materializeFromBootstrap } from "../../core/src/bootstrap";
+import { parseADKConfig } from "../../core/src/config";
 import { OmpRunner } from "./runner";
 import { agentDirFor } from "./sessions";
 import { writeModelsConfig } from "./models-config";
+import { writeMcpConfig } from "./mcp-config";
+import { mcpPromptNotes } from "../../core/src/mcp-prompt";
 
 const CONFIG_DIR = process.env.KAGENT_CONFIG_DIR ?? "/config";
 const OMP_DATA_ROOT = process.env.OMP_DATA_ROOT ?? "/data";
@@ -55,8 +57,17 @@ async function main(): Promise<void> {
   }
 
   const systemPrompt = config.agent?.instruction || config.agent?.description || "";
+  // MCP servers from the AgentTemplate's tools: written as omp-native
+  // mcp.json in the agent dir. Tool filters and approval gates become a
+  // prompt appendix (no human answers per-call approvals in an actor).
+  const mcpServers = config.agent?.mcpServers ?? [];
+  writeMcpConfig(ompDir, mcpServers);
+  if (mcpServers.length) {
+    console.log(`[main] ${mcpServers.length} MCP server(s) configured: ${mcpServers.map(s => s.name).join(", ")}`);
+  }
   const env: Record<string, string> = {};
-  if (systemPrompt) env.PI_APPEND_SYSTEM_PROMPT = systemPrompt;
+  const promptWithMcp = [systemPrompt, mcpPromptNotes(mcpServers)].filter(Boolean).join("\n\n");
+  if (promptWithMcp) env.PI_APPEND_SYSTEM_PROMPT = promptWithMcp;
 
   // Select the model at launch via --model: the set_model RPC hangs in omp's
   // model-registry background refresh inside the gVisor sandbox.

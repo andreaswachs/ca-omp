@@ -20,7 +20,44 @@ import * as protoLoader from "@grpc/proto-loader";
 import { randomUUID } from "crypto";
 import { join } from "path";
 import { TaskStoreClient, taskToProto, type TaskWire } from "./taskstore";
-import type { OmpRunner } from "./runner";
+
+/** Locate the monorepo's proto directory from core/src, whatever the
+ *  runtime module layout (dev: <root>/packages/core/src; image: /app/packages/core/src). */
+function protoDir(): string {
+  const { existsSync } = require("fs");
+  const { join } = require("path");
+  let dir = import.meta.dir;
+  for (let i = 0; i < 6; i++) {
+    const candidate = join(dir, "proto");
+    if (existsSync(join(candidate, "a2a.proto"))) return candidate;
+    dir = join(dir, "..");
+  }
+  throw new Error("proto directory not found from " + import.meta.dir);
+}
+
+
+/**
+ * The harness-agnostic runner interface every adapter package implements.
+ * One instance serves the actor's single kagent session.
+ */
+export interface HarnessRunner {
+  /** Start (or verify) the harness child; overlaps its boot with the
+   *  task-store round trips when called before the working update. */
+  prepare(sessionId: string): Promise<void>;
+  /** Run one user turn to completion, serialized per runner. */
+  turn(message: string): Promise<TurnResult>;
+  dispose(): Promise<void> | void;
+}
+
+export interface TurnResult {
+  /** Final assistant answer text. */
+  text: string;
+  /** Intermediate assistant/tool activity, in order. */
+  events: Array<{ type: string; [key: string]: unknown }>;
+  /** True when the turn ended in an error state. */
+  failed: boolean;
+  error?: string;
+}
 
 const TASK_STATE_SUBMITTED = 1;
 const TASK_STATE_WORKING = 2;
@@ -39,17 +76,17 @@ export class A2AServer {
 
   constructor(
     private port: number,
-    private runner: OmpRunner,
+    private runner: HarnessRunner,
     private store: TaskStoreClient,
     private agentCard: any,
   ) {
-    const def = protoLoader.loadSync(join(import.meta.dir, "../proto/a2a.proto"), {
+    const def = protoLoader.loadSync(join(protoDir(), "a2a.proto"), {
       keepCase: true,
       longs: Number,
       enums: Number,
       defaults: true,
       oneofs: true,
-      includeDirs: [join(import.meta.dir, "../proto")],
+      includeDirs: [protoDir()],
     });
     const pkg = grpc.loadPackageDefinition(def) as any;
     const service = pkg.lf?.a2a?.v1?.A2AService;
@@ -229,13 +266,11 @@ export class A2AServer {
     // status must be proto-equal (the controller's taskTransition enforces it),
     // so build both from one object.
     //
-    // Attach the session BEFORE the working update: the first prompt on a
-    // freshly (re)spawned omp child otherwise pays the full ~25s startup
-    // (three loadNative passes plus capability discovery) inside the prompt
-    // RPC. Attaching here overlaps that startup with the task-store round
-    // trips above, and the turn's own attachSession below is then a no-op.
-    const ompSessionId = ompSessionIdForContext(contextId);
-    await this.runner.attachSession(ompSessionId);
+    // Warm the harness child BEFORE the working update: a freshly
+    // (re)spawned child otherwise pays its startup inside the turn's first
+    // RPC. prepare() overlaps that startup with the task-store round trips
+    // above. Harness-specific session mapping is the runner's business.
+    await this.runner.prepare(contextId);
 
     const workingStatus = taskStatus(TASK_STATE_WORKING);
     record.task.status = workingStatus;
@@ -250,9 +285,7 @@ export class A2AServer {
 
     let turnResult;
     try {
-      // Session already attached before the working update; this is a no-op
-      // re-attach for a warm runner and a safety net if that attach failed.
-      await this.runner.attachSession(ompSessionId);
+      // Child already warmed above; the turn runs to completion.
       turnResult = await this.runner.turn(extractPrompt(message));
       if (turnResult.failed) {
         const msg = agentMessage(`Task failed: ${turnResult.error ?? "unknown error"}`);
@@ -439,6 +472,3 @@ function toGrpcError(err: any): Error {
   const message = String(err?.message ?? err);
   return grpcError(13, message); // INTERNAL
 }
-
-// Session-id mapping shared with the runner.
-import { ompSessionIdForContext } from "./sessions";

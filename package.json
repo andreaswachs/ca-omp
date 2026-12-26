@@ -1,23 +1,16 @@
 {
-  "name": "ca-omp",
+  "name": "kagent-byoh",
   "version": "0.1.0",
   "private": true,
-  "description": "Kagent Bring-Your-Own-Agent (BYOA) adapter that runs the omp (Oh My Pi) coding agent behind an A2A gRPC server",
+  "description": "Monorepo of kagent Bring-Your-Own-Harness (BYOH) adapters: one shared A2A/task-store/bootstrap core, one package per coding-agent harness (omp, OpenCode, pi). Each package builds its own container image.",
   "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
   "scripts": {
-    "start": "bun run src/index.ts",
-    "test": "bun test",
-    "build:image": "docker buildx build --platform linux/arm64 -t ghcr.io/andreaswachs/ca-omp:latest .",
-    "build:image:load": "docker buildx build --platform linux/arm64 -t ghcr.io/andreaswachs/ca-omp:latest --load ."
-  },
-  "dependencies": {
-    "@grpc/grpc-js": "^1.14.7",
-    "@grpc/proto-loader": "^0.8.1"
+    "test": "bun test packages/core"
   },
   "devDependencies": {
     "@types/bun": "^1.5.0"
-  },
-  "trustedDependencies": [
-    "protobufjs"
-  ]
+  }
 }
