@@ -9,6 +9,8 @@ import { parseADKConfig } from "../../core/src/config";
 import { PiRunner } from "./runner";
 import { agentDirsFor, piSessionIdForContext } from "./sessions";
 import { writeModelsConfig } from "./models-config";
+import { writeMcpConfig } from "./mcp-config";
+import { mcpPromptNotes } from "../../core/src/mcp-prompt";
 
 const CONFIG_DIR = process.env.KAGENT_CONFIG_DIR ?? "/config";
 const DATA_ROOT = process.env.PI_DATA_ROOT ?? "/data";
@@ -56,6 +58,16 @@ async function main(): Promise<void> {
 
   const systemPrompt = config.agent?.instruction || config.agent?.description || "";
 
+  // MCP servers from the AgentTemplate's tools: written as pi-native
+  // mcp.json in the agent dir. Tool filters and approval gates become a
+  // prompt appendix (no human answers per-call approvals in an actor).
+  const mcpServers = config.agent?.mcpServers ?? [];
+  writeMcpConfig(agentDir, mcpServers);
+  if (mcpServers.length) {
+    console.log(`[main] ${mcpServers.length} MCP server(s) configured: ${mcpServers.map(s => s.name).join(", ")}`);
+  }
+  const promptWithMcp = [systemPrompt, mcpPromptNotes(mcpServers)].filter(Boolean).join("\n\n");
+
   // One child, pinned to the kagent session's context: the identity file's
   // session UUID IS the A2A context this actor serves, so the child resumes
   // exactly one pi transcript across actor restores.
@@ -71,7 +83,7 @@ async function main(): Promise<void> {
     // --append-system-prompt; there is no env var for it (PI_APPEND_SYSTEM_
     // PROMPT is omp-only). Passed as an argv value, so multiline prompts
     // need no shell quoting.
-    ...(systemPrompt ? { appendSystemPrompt: systemPrompt } : {}),
+    ...(promptWithMcp ? { appendSystemPrompt: promptWithMcp } : {}),
   });
   const server = new A2AServer(port, runner, store, loadAgentCard(CONFIG_DIR, runtime.name));
 
