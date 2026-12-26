@@ -62,7 +62,19 @@ async function main(): Promise<void> {
   // prompt appendix (no human answers per-call approvals in an actor).
   const mcpServers = config.agent?.mcpServers ?? [];
   writeMcpConfig(ompDir, mcpServers);
+  // omp's headless sessions did not connect agent-dir (user-scope) servers
+  // in testing, while project-scope discovery demonstrably loads them. Write
+  // the same file as the workspace's .omp/mcp.json as well; omp dedupes
+  // same-named servers across scopes (project wins).
   if (mcpServers.length) {
+    try {
+      const { mkdirSync } = require("fs");
+      const projectOmpDir = `${OMP_DATA_ROOT}/workspaces/.omp`;
+      mkdirSync(projectOmpDir, { recursive: true });
+      writeMcpConfig(projectOmpDir, mcpServers);
+    } catch (err) {
+      console.warn(`[main] failed to write project-scope mcp.json: ${err}`);
+    }
     console.log(`[main] ${mcpServers.length} MCP server(s) configured: ${mcpServers.map(s => s.name).join(", ")}`);
   }
   const env: Record<string, string> = {};
